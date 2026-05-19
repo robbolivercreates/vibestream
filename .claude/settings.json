@@ -1,0 +1,8 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(npm run dev:*)",
+      "Edit(~/.claude/skills/carousel-post-br/**)"
+    ]
+  }
+}
