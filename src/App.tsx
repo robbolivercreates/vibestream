@@ -9,14 +9,26 @@ import { ScriptScreen } from './screens/ScriptScreen';
 import { CarouselScreen } from './screens/CarouselScreen';
 import { LoginGate } from './screens/LoginGate';
 import { SettingsScreen } from './screens/SettingsScreen';
-import { Screen, Hook, Script, HookParams, CarouselContent } from './types';
-import { generateHooks, generateScript, generateCarousel } from './services/aiService';
-import { hasGeminiKey } from './services/apiKey';
+import { Screen, Hook, Script, HookParams, CarouselContent, ScriptStyle } from './types';
+import { generateHooks, generateScript, generateCarousel, gatherSourceContext } from './services/aiService';
+import { hasGeminiKey, hasAnthropicKey, getWriteProvider } from './services/apiKey';
 import { isFirebaseReady, getAuthInstance, getDbInstance, signInWithGoogle } from './firebase';
 import { onAuthStateChanged } from 'firebase/auth';
 import { collection, addDoc, serverTimestamp, setDoc, doc, getDoc } from 'firebase/firestore';
 
 const DEV_MODE = import.meta.env.DEV;
+
+// ─── Persistência da sessão (não perder ao recarregar / voltar) ───────────────
+const SESSION_KEY = 'vibestream_session';
+
+function loadSession(): any {
+  try {
+    return JSON.parse(localStorage.getItem(SESSION_KEY) || '{}') || {};
+  } catch {
+    return {};
+  }
+}
+const _session = loadSession();
 
 // Helpers to safely access Firebase only when configured
 function currentUid(): string | null {
@@ -36,20 +48,58 @@ async function saveToUserCollection(collectionName: string, data: any) {
 }
 
 export default function App() {
-  const [currentScreen, setCurrentScreen] = useState<Screen>('home');
-  const [hookParams, setHookParams] = useState<HookParams | null>(null);
-  const [hooks, setHooks] = useState<Hook[]>([]);
-  const [selectedHook, setSelectedHook] = useState<Hook | null>(null);
-  const [script, setScript] = useState<Script | null>(null);
-  const [selectedDuration, setSelectedDuration] = useState<number>(30);
-  const [regenCount, setRegenCount] = useState(0);
+  // Restaura a última tela salva; nunca cai em 'loading'
+  const _restoredScreen: Screen = (() => {
+    const s = _session.currentScreen as Screen | undefined;
+    if (!s || s === 'loading') return _session.script ? 'script' : (_session.hooks?.length ? 'hooks' : 'home');
+    return s;
+  })();
+  const [currentScreen, setCurrentScreen] = useState<Screen>(_restoredScreen);
+  const [hookParams, setHookParams] = useState<HookParams | null>(_session.hookParams ?? null);
+  const [hooks, setHooks] = useState<Hook[]>(_session.hooks ?? []);
+  const [selectedHook, setSelectedHook] = useState<Hook | null>(_session.selectedHook ?? null);
+  const [script, setScript] = useState<Script | null>(_session.script ?? null);
+  const [selectedDuration, setSelectedDuration] = useState<number>(_session.selectedDuration ?? 30);
+  const [regenCount, setRegenCount] = useState(_session.regenCount ?? 0);
+  const [scriptStyle, setScriptStyle] = useState<ScriptStyle>(_session.scriptStyle ?? 'narrativa');
+  const [scriptInstructions, setScriptInstructions] = useState(_session.scriptInstructions ?? '');
+  const [sourceBrief, setSourceBrief] = useState(_session.sourceBrief ?? '');
   const [user, setUser] = useState<any>(null);
   const [authReady, setAuthReady] = useState(false);
   const [showLoginGate, setShowLoginGate] = useState(false);
-  const [carouselContent, setCarouselContent] = useState<CarouselContent | null>(null);
-  const [carouselSlideCount, setCarouselSlideCount] = useState(5);
+  const [carouselContent, setCarouselContent] = useState<CarouselContent | null>(_session.carouselContent ?? null);
+  const [carouselSlideCount, setCarouselSlideCount] = useState(_session.carouselSlideCount ?? 5);
   const [showSettings, setShowSettings] = useState(false);
   const [settingsRequired, setSettingsRequired] = useState(false);
+
+  // Persiste a sessão a cada mudança (sobrevive a reload / voltar sem querer)
+  useEffect(() => {
+    try {
+      localStorage.setItem(SESSION_KEY, JSON.stringify({
+        currentScreen, hookParams, hooks, selectedHook, script,
+        selectedDuration, regenCount, scriptStyle, scriptInstructions,
+        sourceBrief, carouselContent, carouselSlideCount,
+      }));
+    } catch (e) {
+      console.warn('Falha ao salvar sessão', e);
+    }
+  }, [currentScreen, hookParams, hooks, selectedHook, script, selectedDuration, regenCount, scriptStyle, scriptInstructions, sourceBrief, carouselContent, carouselSlideCount]);
+
+  // Zera tudo e limpa a persistência (só no "Criar Novo Vídeo")
+  const resetSession = () => {
+    setHooks([]);
+    setHookParams(null);
+    setSelectedHook(null);
+    setScript(null);
+    setRegenCount(0);
+    setScriptInstructions('');
+    setSourceBrief('');
+    setCarouselContent(null);
+    setCurrentScreen('home');
+    try { localStorage.removeItem(SESSION_KEY); } catch {}
+  };
+
+  const handleBackToHooks = () => setCurrentScreen('hooks');
 
   useEffect(() => {
     const authI = getAuthInstance();
@@ -96,8 +146,14 @@ export default function App() {
   const handleGenerateHooks = async (params: HookParams, duration: number = 30) => {
     setSelectedDuration(duration);
 
-    // Require Gemini API key
-    if (!hasGeminiKey()) {
+    // Estilo de roteiro escolhido na Home
+    setScriptStyle(params.scriptStyle ?? 'narrativa');
+    setScriptInstructions('');
+    setSourceBrief('');
+
+    // Exige uma chave de escrita: Gemini, ou Claude (se for o provedor escolhido)
+    const canWrite = hasGeminiKey() || (getWriteProvider() === 'claude' && hasAnthropicKey());
+    if (!canWrite) {
       setHookParams(params);
       setSettingsRequired(true);
       setShowSettings(true);
@@ -116,8 +172,15 @@ export default function App() {
     setCurrentScreen('loading');
 
     try {
-      const generatedHooks = await generateHooks(params);
-      
+      // Grounding opcional: valida o link / busca info atual antes de gerar (sempre via Gemini)
+      let brief = '';
+      if (params.grounding && hasGeminiKey()) {
+        brief = await gatherSourceContext(params);
+        setSourceBrief(brief);
+      }
+
+      const generatedHooks = await generateHooks(params, brief);
+
       if (!generatedHooks || generatedHooks.length === 0) {
         throw new Error("AI returned empty hooks (Parse error or block)");
       }
@@ -137,7 +200,18 @@ export default function App() {
       setCurrentScreen('hooks');
     } catch (e: any) {
       console.error('Failed hook generation entirely:', e);
-      alert('A IA não conseguiu gerar os ganchos (talvez o tema seja muito vago ou complexo). Tente novamente com mais detalhes.');
+      const msg = e?.message || String(e);
+      if (msg === 'MISSING_API_KEY') {
+        alert('Você precisa configurar a chave do Gemini em Configurações.');
+        setSettingsRequired(true);
+        setShowSettings(true);
+      } else if (msg.toLowerCase().includes('model') || msg.includes('404') || msg.includes('not found')) {
+        alert(`Modelo Gemini não encontrado ou indisponível pra sua chave. Detalhes:\n\n${msg}`);
+      } else if (msg.includes('API key') || msg.includes('401') || msg.includes('403')) {
+        alert(`Chave Gemini rejeitada. Verifique se está válida em Configurações.\n\nDetalhes:\n${msg}`);
+      } else {
+        alert(`A IA não conseguiu gerar os ganchos.\n\nDetalhes:\n${msg}`);
+      }
       setCurrentScreen('home');
     }
   };
@@ -149,15 +223,23 @@ export default function App() {
     }
   };
 
-  // Pessoa clicou num hook — gera roteiro direto
+  // Pessoa clicou num hook — gera roteiro direto (estilo já foi escolhido na Home)
   const handleSelectHook = (hook: Hook) => {
     setSelectedHook(hook);
-    handleUnlockScript(hook, selectedDuration);
+    setRegenCount(0);
+    handleUnlockScript(hook, selectedDuration, scriptStyle, scriptInstructions);
   };
 
-  const handleUnlockScript = async (hookOverride?: Hook, durationOverride?: number) => {
+  const handleUnlockScript = async (
+    hookOverride?: Hook,
+    durationOverride?: number,
+    styleOverride?: ScriptStyle,
+    instructionsOverride?: string
+  ) => {
     const hook = hookOverride ?? selectedHook;
     const duration = durationOverride ?? selectedDuration;
+    const style = styleOverride ?? scriptStyle;
+    const instructions = instructionsOverride ?? scriptInstructions;
     if (!hook) return;
 
     // Em produção exige login se Firebase configurado; em DEV_MODE ou sem Firebase pula
@@ -176,7 +258,7 @@ export default function App() {
 
     try {
       // Gera o roteiro somente aqui, após a pessoa confirmar e escolher a duração
-      const scriptParts = await generateScript(hook.content, duration, hookParams ?? undefined);
+      const scriptParts = await generateScript(hook.content, duration, hookParams ?? undefined, style, instructions, sourceBrief);
 
       if (!scriptParts || scriptParts.length === 0) {
         throw new Error("AI returned empty script (Parse error or block)");
@@ -221,7 +303,7 @@ export default function App() {
     if (!selectedHook || regenCount >= 3) return;
     setCurrentScreen('loading');
     try {
-      const scriptParts = await generateScript(selectedHook.content, selectedDuration, hookParams ?? undefined);
+      const scriptParts = await generateScript(selectedHook.content, selectedDuration, hookParams ?? undefined, scriptStyle, scriptInstructions, sourceBrief);
       if (!scriptParts || scriptParts.length === 0) throw new Error('empty');
       setScript({ hookContent: selectedHook.content, scriptParts, duration: selectedDuration });
       setRegenCount(prev => prev + 1);
@@ -343,17 +425,15 @@ export default function App() {
             key="script"
             script={script}
             regenCount={regenCount}
+            scriptStyle={scriptStyle}
+            onStyleChange={(s) => { setScriptStyle(s); setRegenCount(0); }}
+            instructions={scriptInstructions}
+            onInstructionsChange={setScriptInstructions}
             onRegenerate={handleRegenerateScript}
             onRequestCarousel={handleRequestCarousel}
             onScriptChange={(parts) => setScript(prev => prev ? { ...prev, scriptParts: parts } : prev)}
-            onStartOver={() => {
-              setHooks([]);
-              setHookParams(null);
-              setScript(null);
-              setRegenCount(0);
-              setCarouselContent(null);
-              setCurrentScreen('home');
-            }}
+            onBack={handleBackToHooks}
+            onStartOver={resetSession}
           />
         )}
 
@@ -364,14 +444,7 @@ export default function App() {
             onContentChange={setCarouselContent}
             onBackToScript={() => setCurrentScreen(script ? 'script' : 'home')}
             onRegenerate={(slideCount) => handleUnlockCarousel(slideCount)}
-            onStartOver={() => {
-              setHooks([]);
-              setHookParams(null);
-              setScript(null);
-              setRegenCount(0);
-              setCarouselContent(null);
-              setCurrentScreen('home');
-            }}
+            onStartOver={resetSession}
           />
         )}
       </AnimatePresence>

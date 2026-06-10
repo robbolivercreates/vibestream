@@ -54,3 +54,21 @@ export function clearFirebaseConfig(): void {
 export function hasFirebaseConfig(): boolean {
   return getFirebaseConfig() !== null;
 }
+
+const OPENAI_KEY = 'vibestream_openai_key';
+export const getOpenAIKey = () => localStorage.getItem(OPENAI_KEY) || '';
+export const setOpenAIKey = (k: string) => localStorage.setItem(OPENAI_KEY, k.trim());
+export const clearOpenAIKey = () => localStorage.removeItem(OPENAI_KEY);
+export const hasOpenAIKey = () => getOpenAIKey().length > 0;
+
+const ANTHROPIC_KEY = 'vibestream_anthropic_key';
+export const getAnthropicKey = () => localStorage.getItem(ANTHROPIC_KEY) || '';
+export const setAnthropicKey = (k: string) => localStorage.setItem(ANTHROPIC_KEY, k.trim());
+export const clearAnthropicKey = () => localStorage.removeItem(ANTHROPIC_KEY);
+export const hasAnthropicKey = () => getAnthropicKey().length > 0;
+
+export type WriteProvider = 'gemini' | 'claude';
+const WRITE_PROVIDER = 'vibestream_write_provider';
+export const getWriteProvider = (): WriteProvider =>
+  (localStorage.getItem(WRITE_PROVIDER) as WriteProvider) || 'gemini';
+export const setWriteProvider = (p: WriteProvider) => localStorage.setItem(WRITE_PROVIDER, p);

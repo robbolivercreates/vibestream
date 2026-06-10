@@ -1,23 +1,14 @@
 import { useState, useEffect } from 'react';
 import { Sparkles, ArrowRight, CornerRightDown, Zap, TrendingUp, Brain, FastForward, Check, LayoutTemplate, Globe } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
-import { HookParams, ContentLanguage } from '../types';
+import { HookParams, ContentLanguage, STYLES, YapType, YAP_TYPES } from '../types';
+import { getWriteProvider, hasGeminiKey } from '../services/apiKey';
 
 interface Props {
   key?: string;
   onGenerate: (params: HookParams, duration: number) => void;
   onGenerateCarousel: (params: HookParams, slideCount: number) => void;
 }
-
-const TONES = [
-  { id: 'Educativo 🧠', title: 'Autoridade', desc: 'Educativo & Profundo' },
-  { id: 'Polêmico 🔥', title: 'Provocativo', desc: 'Desafia o óbvio' },
-  { id: 'Inspiracional ✨', title: 'Inspirador', desc: 'Motive sua base' },
-  { id: 'Direto ao Ponto ⚡', title: 'Direto', desc: 'Ação rápida' },
-  { id: 'Vendas 💸', title: 'Conversão', desc: 'Foco exclusivo' },
-  { id: 'Curiosidade 🤔', title: 'Mistério', desc: 'Retenção' },
-  { id: 'Lançamento 🚀', title: 'Lançamento', desc: 'Apresentar novidades' }
-];
 
 const DURATIONS = [
   { value: 15, label: '15 Segs', desc: 'Rápido' },
@@ -44,7 +35,10 @@ export function HomeScreen({ onGenerate, onGenerateCarousel }: Props) {
   const [step, setStep] = useState(1);
   const [topic, setTopic] = useState('');
   const [audience, setAudience] = useState('');
-  const [tone, setTone] = useState('Educativo 🧠');
+  const [styleId, setStyleId] = useState('narrativa');
+  const [yapType, setYapType] = useState<YapType>('storytime');
+  const [yapLived, setYapLived] = useState(true);
+  const [grounding, setGrounding] = useState(false);
   const [duration, setDuration] = useState<number>(30);
   const [slideCount, setSlideCount] = useState<number>(7);
   const [customText, setCustomText] = useState('');
@@ -55,28 +49,51 @@ export function HomeScreen({ onGenerate, onGenerateCarousel }: Props) {
   });
 
   useEffect(() => {
-    const savedTone = localStorage.getItem('user_tone');
-    if (savedTone && TONES.some(t => t.id === savedTone)) setTone(savedTone);
+    const savedStyle = localStorage.getItem('user_style');
+    if (savedStyle && STYLES.some(s => s.id === savedStyle)) setStyleId(savedStyle);
     const savedAudience = localStorage.getItem('user_audience');
     if (savedAudience) setAudience(savedAudience);
     const savedDuration = localStorage.getItem('user_duration');
     if (savedDuration) setDuration(Number(savedDuration));
+    const savedTopic = localStorage.getItem('user_topic');
+    if (savedTopic) setTopic(savedTopic);
+    const savedYapType = localStorage.getItem('user_yaptype') as YapType | null;
+    if (savedYapType) setYapType(savedYapType);
+    const savedYapLived = localStorage.getItem('user_yaplived');
+    if (savedYapLived !== null) setYapLived(savedYapLived === '1');
   }, []);
 
   useEffect(() => {
-    if (tone) localStorage.setItem('user_tone', tone);
+    if (styleId) localStorage.setItem('user_style', styleId);
     if (audience) localStorage.setItem('user_audience', audience);
     if (duration) localStorage.setItem('user_duration', String(duration));
     localStorage.setItem('content_language', language);
-  }, [tone, audience, duration, language]);
+    localStorage.setItem('user_topic', topic);
+    localStorage.setItem('user_yaptype', yapType);
+    localStorage.setItem('user_yaplived', yapLived ? '1' : '0');
+  }, [styleId, audience, duration, language, topic, yapType, yapLived]);
 
-  const getParams = (): HookParams => ({
-    tone: tone.replace(/[\u2700-\u27BF]|[\uE000-\uF8FF]|\uD83C[\uDC00-\uDFFF]|\uD83D[\uDC00-\uDFFF]|[\u2011-\u26FF]|\uD83E[\uDD10-\uDDFF]/g, '').trim(),
-    topic: inputMode === 'text' && mode === 'carousel' ? (customText.slice(0, 100) || topic) : topic,
-    audience: audience.trim(),
-    language,
-    ...(inputMode === 'text' && mode === 'carousel' && customText.trim() ? { customText: customText.trim() } : {}),
-  });
+  // Liga o grounding automaticamente quando o tema vira um link (a pessoa pode desligar depois)
+  useEffect(() => {
+    if (topic.startsWith('http')) setGrounding(true);
+  }, [topic]);
+
+  const getParams = (): HookParams => {
+    const selected = STYLES.find(s => s.id === styleId) ?? STYLES[0];
+    return {
+      tone: selected.tone,
+      topic: inputMode === 'text' && mode === 'carousel' ? (customText.slice(0, 100) || topic) : topic,
+      audience: audience.trim(),
+      language,
+      scriptStyle: selected.structure,
+      ...(selected.id === 'yap' ? { yapType, yapLived } : {}),
+      grounding,
+      ...(inputMode === 'text' && mode === 'carousel' && customText.trim() ? { customText: customText.trim() } : {}),
+    };
+  };
+
+  // Grounding indisponível se escrever com Claude e não houver chave Gemini (grounding usa o Gemini)
+  const groundingDisabled = getWriteProvider() === 'claude' && !hasGeminiKey();
 
   const handleGenerate = () => {
     if (topic.trim()) onGenerate(getParams(), duration);
@@ -259,6 +276,35 @@ export function HomeScreen({ onGenerate, onGenerateCarousel }: Props) {
                       </div>
                     </div>
                   </div>
+
+                  {/* Toggle de grounding */}
+                  <button
+                    type="button"
+                    disabled={groundingDisabled}
+                    onClick={() => setGrounding(g => !g)}
+                    className={`mt-4 w-full flex items-center justify-between gap-3 px-4 py-3 rounded-2xl border transition-all text-left ${
+                      groundingDisabled
+                        ? 'border-neutral-200 bg-neutral-50 opacity-60 cursor-not-allowed'
+                        : grounding
+                        ? 'border-blue-300 bg-blue-50/60 shadow-sm'
+                        : 'border-neutral-200 bg-white/70 hover:border-neutral-300'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2.5">
+                      <Globe size={16} className={grounding && !groundingDisabled ? 'text-blue-600' : 'text-neutral-400'} />
+                      <div className="flex flex-col">
+                        <span className={`text-[13px] font-black tracking-tight ${grounding && !groundingDisabled ? 'text-blue-700' : 'text-neutral-700'}`}>Validar e buscar online</span>
+                        <span className="text-[10px] font-medium text-neutral-400">
+                          {groundingDisabled
+                            ? 'Precisa da chave Gemini (o grounding usa o Gemini)'
+                            : topic.startsWith('http') ? 'Lê o link e checa informações atuais' : 'Faz uma busca pra trazer dados atuais'}
+                        </span>
+                      </div>
+                    </div>
+                    <div className={`relative w-10 h-6 rounded-full transition-all flex-shrink-0 ${grounding && !groundingDisabled ? 'bg-blue-600' : 'bg-neutral-300'}`}>
+                      <div className={`absolute top-0.5 w-5 h-5 rounded-full bg-white shadow transition-all ${grounding && !groundingDisabled ? 'left-[18px]' : 'left-0.5'}`} />
+                    </div>
+                  </button>
                 </motion.div>
               )}
 
@@ -302,27 +348,82 @@ export function HomeScreen({ onGenerate, onGenerateCarousel }: Props) {
               {/* STEP 3: TONE */}
               {step === 3 && (
                 <motion.div key="step3" custom={direction} variants={slideVariants} initial="enter" animate="center" exit="exit" transition={{ type: "spring", stiffness: 300, damping: 30 }} className="flex flex-col flex-1 h-full">
-                  <h2 className="text-[12px] font-black tracking-widest text-neutral-400 uppercase mb-3">3. Qual a Vibe do Roteiro?</h2>
+                  <h2 className="text-[12px] font-black tracking-widest text-neutral-400 uppercase mb-3">3. Qual o estilo do roteiro?</h2>
                   <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-                    {TONES.map((t) => {
-                      const isActive = tone === t.id;
+                    {STYLES.map((s) => {
+                      const isActive = styleId === s.id;
                       return (
                         <button
-                          key={t.id}
-                          onClick={() => { setTone(t.id); setTimeout(() => goToStep(4), 300); }}
+                          key={s.id}
+                          onClick={() => {
+                            setStyleId(s.id);
+                            // Yap revela subtipos antes de avançar; demais avançam direto
+                            if (s.id !== 'yap') setTimeout(() => goToStep(4), 300);
+                          }}
                           className={`relative p-4 rounded-2xl text-left transition-all duration-300 outline-none flex flex-col gap-1 border-2 ${
                             isActive
                               ? 'border-pink-500 bg-pink-50/50 shadow-md ring-4 ring-pink-500/10 scale-[1.02]'
                               : 'bg-white border-transparent shadow-sm hover:border-neutral-200 text-neutral-900'
                           }`}
                         >
-                          <span className="text-xl mb-1">{t.id.split(' ')[1]}</span>
-                          <span className={`font-black text-sm tracking-tight ${isActive ? 'text-pink-600' : 'text-neutral-800'}`}>{t.title}</span>
-                          <span className="text-[10px] font-medium text-neutral-400">{t.desc}</span>
+                          <span className="text-xl mb-1">{s.emoji}</span>
+                          <span className={`font-black text-sm tracking-tight ${isActive ? 'text-pink-600' : 'text-neutral-800'}`}>{s.label}</span>
+                          <span className="text-[10px] font-medium text-neutral-400">{s.desc}</span>
                         </button>
                       );
                     })}
                   </div>
+
+                  {/* Subtipos do Yap */}
+                  {styleId === 'yap' && (
+                    <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="mt-5">
+                      <h3 className="text-[11px] font-black tracking-widest text-neutral-400 uppercase mb-2.5">Que tipo de Yap?</h3>
+                      <div className="grid grid-cols-2 gap-2.5">
+                        {YAP_TYPES.map((y) => {
+                          const isActive = yapType === y.id;
+                          return (
+                            <button
+                              key={y.id}
+                              onClick={() => { setYapType(y.id); setYapLived(y.id === 'storytime'); }}
+                              className={`p-3 rounded-xl text-left transition-all duration-300 outline-none flex flex-col gap-0.5 border-2 ${
+                                isActive
+                                  ? 'border-pink-500 bg-pink-50/50 shadow-sm ring-4 ring-pink-500/10'
+                                  : 'bg-white border-transparent shadow-sm hover:border-neutral-200'
+                              }`}
+                            >
+                              <span className="text-base">{y.emoji}</span>
+                              <span className={`font-black text-[13px] tracking-tight ${isActive ? 'text-pink-600' : 'text-neutral-800'}`}>{y.label}</span>
+                              <span className="text-[10px] font-medium text-neutral-400 leading-tight">{y.desc}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      {/* Você viveu isso? */}
+                      <div className="mt-4">
+                        <h3 className="text-[11px] font-black tracking-widest text-neutral-400 uppercase mb-2.5">Você viveu isso?</h3>
+                        <div className="flex gap-2.5">
+                          {([[true, 'Sim, é pessoal', 'Conta como sua vivência'], [false, 'Não, tô comentando', 'Reage/anuncia sem inventar']] as [boolean, string, string][]).map(([val, label, desc]) => {
+                            const isActive = yapLived === val;
+                            return (
+                              <button
+                                key={String(val)}
+                                onClick={() => setYapLived(val)}
+                                className={`flex-1 p-3 rounded-xl text-left transition-all duration-300 outline-none border-2 ${
+                                  isActive
+                                    ? 'border-pink-500 bg-pink-50/50 shadow-sm ring-4 ring-pink-500/10'
+                                    : 'bg-white border-transparent shadow-sm hover:border-neutral-200'
+                                }`}
+                              >
+                                <span className={`font-black text-[13px] tracking-tight block ${isActive ? 'text-pink-600' : 'text-neutral-800'}`}>{label}</span>
+                                <span className="text-[10px] font-medium text-neutral-400 leading-tight">{desc}</span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    </motion.div>
+                  )}
                 </motion.div>
               )}
 

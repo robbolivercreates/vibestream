@@ -1,9 +1,11 @@
 import { useState, useRef, useEffect, useCallback } from 'react';
 import { motion } from 'motion/react';
-import { ChevronLeft, Download, Copy, Check, Loader2, Camera, Pencil, X, Grid2x2, Grid3x3, RefreshCw } from 'lucide-react';
+import { ChevronLeft, Download, Copy, Check, Loader2, Camera, Pencil, X, Grid2x2, Grid3x3, RefreshCw, Sparkles } from 'lucide-react';
 import html2canvas from 'html2canvas';
 import JSZip from 'jszip';
 import { CarouselContent } from '../types';
+import { generateCoverImage } from '../services/imageService';
+import { hasOpenAIKey } from '../services/apiKey';
 
 interface Props {
   key?: string;
@@ -357,79 +359,6 @@ function renderLiClose(c: CarouselContent, idx: number, total: number, t: LiThem
   </div>`;
 }
 
-/* ═══════ WARM MINIMALISM (Igor Rosa) ═══════ */
-interface WmTheme {
-  name: string; bg: string; text: string; accent: string; deco: string; grid: string;
-  swTop: string; swBot: string; swDot: string;
-}
-const WM_THEMES: WmTheme[] = [
-  { name:'Clássico', bg:'#F2EDE4', text:'#1a1a1a', accent:'#C4962A', deco:'#D4573F', grid:'rgba(100,90,80,0.06)', swTop:'#F2EDE4', swBot:'#e8dfd0', swDot:'#C4962A' },
-  { name:'Rosa',     bg:'#F8F0F0', text:'#2a1018', accent:'#B85C6A', deco:'#D4573F', grid:'rgba(120,60,70,0.05)', swTop:'#F8F0F0', swBot:'#f0e0e0', swDot:'#B85C6A' },
-  { name:'Verde',    bg:'#EFF5EE', text:'#1a2818', accent:'#5A8A4A', deco:'#D4573F', grid:'rgba(60,100,50,0.05)', swTop:'#EFF5EE', swBot:'#d8e8d0', swDot:'#5A8A4A' },
-  { name:'Azul',     bg:'#EEF2F8', text:'#0d1f3a', accent:'#3A6A9A', deco:'#D4573F', grid:'rgba(40,60,120,0.05)', swTop:'#EEF2F8', swBot:'#d8e0f0', swDot:'#3A6A9A' },
-  { name:'Escuro',   bg:'#1a1814', text:'#F2EDE4', accent:'#C4962A', deco:'#D4573F', grid:'rgba(200,180,140,0.06)', swTop:'#1a1814', swBot:'#2a2820', swDot:'#C4962A' },
-];
-
-const STAR_SVG = `<svg viewBox="0 0 100 100" style="position:absolute;top:40px;left:-30px;width:200px;opacity:0.8"><g transform="translate(50,50)"><line x1="0" y1="-42" x2="0" y2="42" stroke="DECO" stroke-width="6" stroke-linecap="round"/><line x1="-42" y1="0" x2="42" y2="0" stroke="DECO" stroke-width="6" stroke-linecap="round"/><line x1="-30" y1="-30" x2="30" y2="30" stroke="DECO" stroke-width="6" stroke-linecap="round"/><line x1="30" y1="-30" x2="-30" y2="30" stroke="DECO" stroke-width="6" stroke-linecap="round"/><line x1="-15" y1="-40" x2="15" y2="40" stroke="DECO" stroke-width="5" stroke-linecap="round"/><line x1="15" y1="-40" x2="-15" y2="40" stroke="DECO" stroke-width="5" stroke-linecap="round"/></g></svg>`;
-
-function wmGrid(gridColor: string) {
-  return `background-image:linear-gradient(${gridColor} 1px, transparent 1px),linear-gradient(90deg, ${gridColor} 1px, transparent 1px);background-size:36px 36px;`;
-}
-
-function renderWmCover(c: CarouselContent, t: WmTheme, W: number, H: number, coverImg?: string, coverPos: number = 50) {
-  const star = STAR_SVG.replace(/DECO/g, t.deco);
-  const hasImg = !!coverImg;
-  const titleWords = esc(c.cover.title).split(' ');
-  const highlighted = titleWords.length > 2 ? titleWords.slice(0, 2) : [titleWords[0]];
-  const rest = titleWords.slice(highlighted.length);
-  return `<div style="width:${W}px;height:${H}px;background:${t.bg};${wmGrid(t.grid)}font-family:'Playfair Display','Georgia',serif;position:relative;display:flex;flex-direction:column;padding:80px 72px;">
-    ${star}
-    <div style="position:absolute;top:48px;left:72px;right:72px;display:flex;justify-content:space-between;font-size:20px;font-weight:600;letter-spacing:5px;color:#888;font-family:'Inter',sans-serif;text-transform:uppercase;">
-      <span>${esc(c.cover.eyebrow)}</span>
-    </div>
-    <div style="flex:1;display:flex;flex-direction:column;justify-content:center;text-align:center;z-index:1;">
-      <p style="font-size:${hasImg ? '42px' : '52px'};font-weight:700;color:${t.accent};line-height:1.5;">${highlighted.join(' ')}</p>
-      <p style="font-size:${hasImg ? '90px' : '140px'};font-weight:900;color:${t.text};line-height:1.1;margin:16px 0;">${rest.join(' ') || esc(c.cover.title)}</p>
-      <p style="font-size:${hasImg ? '34px' : '42px'};font-weight:400;color:${t.text};line-height:1.4;opacity:0.8;max-width:900px;">${esc(c.cover.sub)}</p>
-    </div>
-    ${hasImg ? `<div style="flex:1;min-height:360px;border-radius:20px;overflow:hidden;background-image:url('${coverImg}');background-size:cover;background-position:center ${coverPos}%;flex-shrink:0;margin-bottom:20px;"></div>` : ''}
-    <div style="background:rgba(255,255,255,0.65);border-radius:16px;padding:24px 32px;font-size:28px;color:#555;font-family:'Playfair Display',serif;flex-shrink:0;">${esc(c.cover.cta)}</div>
-  </div>`;
-}
-
-function renderWmSlide(s: CarouselContent['slides'][0], t: WmTheme, W: number, H: number, imageSrc?: string, imagePos: number = 50, gridLayout: string = 'single', gridImages: string[] = []) {
-  const star = STAR_SVG.replace(/DECO/g, t.deco).replace('width:200px', 'width:120px').replace('top:40px;left:-30px', 'top:20px;right:20px;left:auto');
-  const hasImg = !!imageSrc || gridImages.length > 0;
-  const imageHtml = renderImageGrid(gridLayout, imageSrc, gridImages, imagePos);
-  return `<div style="width:${W}px;height:${H}px;background:${t.bg};${wmGrid(t.grid)}font-family:'Playfair Display','Georgia',serif;position:relative;display:flex;flex-direction:column;padding:120px 80px 80px;">
-    ${star}
-    <div style="position:absolute;top:48px;left:80px;right:80px;display:flex;justify-content:space-between;font-size:20px;font-weight:600;letter-spacing:5px;color:#888;font-family:'Inter',sans-serif;text-transform:uppercase;">
-      <span>PASSO ${s.num}</span>
-    </div>
-    <div style="margin-top:60px;">
-      <div style="display:inline-flex;align-items:center;justify-content:center;background:${t.accent};width:${hasImg ? '100px' : '140px'};height:${hasImg ? '100px' : '140px'};border:3px solid ${t.accent};box-shadow:0 0 0 8px ${t.bg},0 0 0 10px ${t.accent};border-radius:4px;margin-bottom:32px;overflow:hidden;">
-        <span style="font-size:${hasImg ? '64px' : '90px'};font-weight:900;color:${t.text};line-height:1.1;">${s.num}</span>
-      </div>
-      <p style="font-size:${hasImg ? '44px' : '56px'};font-weight:900;color:${t.text};line-height:1.2;margin-bottom:16px;">${esc(s.title)}</p>
-      <p style="font-size:${hasImg ? '30px' : '38px'};font-weight:400;color:${t.text};line-height:1.4;opacity:0.75;max-width:800px;">${esc(s.desc)}</p>
-    </div>
-    ${hasImg ? `<div style="flex:1;display:flex;flex-direction:column;margin-top:24px;min-height:0;">${imageHtml}</div>` : '<div style="flex:1;"></div>'}
-    <div style="text-align:center;font-size:22px;letter-spacing:6px;color:#aaa;font-family:'Inter',sans-serif;text-transform:uppercase;flex-shrink:0;padding-top:16px;">ARRASTE PARA O LADO</div>
-  </div>`;
-}
-
-function renderWmClose(c: CarouselContent, t: WmTheme, W: number, H: number) {
-  const star = STAR_SVG.replace(/DECO/g, t.deco);
-  return `<div style="width:${W}px;height:${H}px;background:${t.bg};${wmGrid(t.grid)}font-family:'Playfair Display','Georgia',serif;position:relative;display:flex;flex-direction:column;justify-content:center;align-items:center;padding:80px 72px;">
-    ${star}
-    <div style="text-align:center;z-index:1;">
-      <p style="font-size:88px;font-weight:900;color:${t.text};line-height:1.2;margin-bottom:32px;">${esc(c.close.q)} <span style="color:${t.accent};">${esc(c.close.qHighlight)}</span></p>
-      <p style="font-size:40px;font-weight:400;color:${t.text};line-height:1.5;opacity:0.75;max-width:860px;margin-bottom:48px;">${esc(c.close.sub)}</p>
-      <div style="display:inline-flex;background:${t.accent};border-radius:60px;padding:22px 56px 30px;font-size:34px;font-weight:700;color:#fff;line-height:1.1;">${esc(c.close.cta)}</div>
-    </div>
-  </div>`;
-}
-
 /* ═══════ BOLD TYPOGRAPHIC ═══════ */
 interface BtTheme {
   name: string; bg: string; text: string; accent: string; texture: string;
@@ -584,123 +513,6 @@ function renderAgClose(c: CarouselContent, name: string, handle: string, avatar:
     <div style="width:80px;height:5px;background:${t.accent};margin-bottom:32px;border-radius:3px;"></div>
     <div style="font-size:36px;color:${t.text};opacity:0.6;line-height:1.5;margin-bottom:48px;max-width:880px;">${esc(c.close.sub)}</div>
     <div style="display:inline-flex;background:${t.text};color:${t.bg};border-radius:40px;padding:20px 48px 26px;font-size:30px;font-weight:700;width:fit-content;line-height:1.1;letter-spacing:1px;">${esc(c.close.cta)}</div>
-  </div>`;
-}
-
-/* ═══════ DARK MODE MINIMAL ═══════ */
-interface DmTheme {
-  name: string; bg: string; text: string; accent: string; sub: string;
-  swTop: string; swBot: string; swDot: string;
-}
-const DM_THEMES: DmTheme[] = [
-  { name:'Coral',    bg:'#0d0d0d', text:'#ffffff', accent:'#E8553F', sub:'#555555', swTop:'#0d0d0d', swBot:'#1a1a1a', swDot:'#E8553F' },
-  { name:'Azul',     bg:'#0d0d0d', text:'#ffffff', accent:'#3B82F6', sub:'#555555', swTop:'#0d0d0d', swBot:'#1a1a1a', swDot:'#3B82F6' },
-  { name:'Verde',    bg:'#0d0d0d', text:'#ffffff', accent:'#22C55E', sub:'#555555', swTop:'#0d0d0d', swBot:'#1a1a1a', swDot:'#22C55E' },
-  { name:'Dourado',  bg:'#0d0d0d', text:'#ffffff', accent:'#C4962A', sub:'#555555', swTop:'#0d0d0d', swBot:'#1a1a1a', swDot:'#C4962A' },
-  { name:'Rosa',     bg:'#0d0d0d', text:'#ffffff', accent:'#EC4899', sub:'#555555', swTop:'#0d0d0d', swBot:'#1a1a1a', swDot:'#EC4899' },
-];
-
-function renderDmCover(c: CarouselContent, name: string, handle: string, t: DmTheme, W: number, H: number, coverImg?: string, coverPos: number = 50) {
-  const hasImg = !!coverImg;
-  const titleWords = esc(c.cover.title).toUpperCase().split(' ');
-  const midIdx = Math.ceil(titleWords.length / 2);
-  const line1 = titleWords.slice(0, midIdx).join(' ');
-  const line2 = titleWords.slice(midIdx).join(' ');
-  return `<div style="width:${W}px;height:${H}px;background:${t.bg};font-family:'Inter',sans-serif;position:relative;display:flex;flex-direction:column;align-items:center;padding:80px 72px;">
-    <div style="position:absolute;top:48px;left:72px;font-size:56px;font-weight:900;color:${t.sub};line-height:1.1;">20<br>26</div>
-    <div style="flex-shrink:0;display:flex;flex-direction:column;justify-content:center;align-items:center;">
-      <div style="font-size:${hasImg ? '48px' : '72px'};color:${t.accent};margin-bottom:${hasImg ? '12px' : '28px'};">✳</div>
-      <div style="text-align:center;">
-        <p style="font-size:${hasImg ? '66px' : '80px'};font-weight:900;color:${t.text};line-height:1.05;letter-spacing:2px;text-transform:uppercase;">${line1}</p>
-        <p style="font-size:${hasImg ? '52px' : '80px'};font-weight:900;color:${t.accent};line-height:1.05;letter-spacing:2px;text-transform:uppercase;">${line2}</p>
-      </div>
-      <p style="font-size:${hasImg ? '20px' : '28px'};font-weight:700;color:${t.sub};text-align:center;text-transform:uppercase;letter-spacing:3px;margin-top:16px;">${esc(c.cover.sub)}</p>
-    </div>
-    ${hasImg ? `<div style="flex:1;min-height:440px;width:100%;border-radius:20px;overflow:hidden;background-image:url('${coverImg}');background-size:cover;background-position:center ${coverPos}%;flex-shrink:0;margin:24px 0 20px;"></div>` : '<div style="flex:1;"></div>'}
-    <div style="display:flex;align-items:center;gap:12px;flex-shrink:0;">
-      <div style="width:40px;height:40px;background:#333;border-radius:50%;"></div>
-      <span style="font-size:22px;color:${t.sub};font-weight:600;">${esc(name)} · ${esc(handle)}</span>
-    </div>
-  </div>`;
-}
-
-function renderDmSlide(s: CarouselContent['slides'][0], name: string, handle: string, t: DmTheme, W: number, H: number, imageSrc?: string, imagePos: number = 50, gridLayout: string = 'single', gridImages: string[] = []) {
-  const hasImg = !!imageSrc || gridImages.length > 0;
-  const imageHtml = renderImageGrid(gridLayout, imageSrc, gridImages, imagePos);
-  return `<div style="width:${W}px;height:${H}px;background:${t.bg};font-family:'Inter',sans-serif;display:flex;flex-direction:column;padding:80px 80px;">
-    <div style="display:flex;align-items:center;gap:12px;margin-bottom:24px;flex-shrink:0;">
-      <div style="width:40px;height:40px;background:#333;border-radius:50%;"></div>
-      <span style="font-size:22px;color:${t.sub};font-weight:600;">${esc(handle)}</span>
-    </div>
-    <div style="${hasImg ? '' : 'flex:1;display:flex;flex-direction:column;justify-content:center;'}">
-      <div style="font-size:${hasImg ? '40px' : '56px'};font-weight:900;color:${t.accent};margin-bottom:16px;">${s.num}</div>
-      <div style="font-size:${hasImg ? '52px' : '68px'};font-weight:900;color:${t.text};line-height:1.08;letter-spacing:1px;text-transform:uppercase;margin-bottom:20px;">${esc(s.title)}</div>
-      <div style="font-size:${hasImg ? '28px' : '36px'};color:${t.sub};line-height:1.55;max-width:900px;">${esc(s.desc)}</div>
-    </div>
-    ${hasImg ? `<div style="flex:1;display:flex;flex-direction:column;margin-top:20px;min-height:0;">${imageHtml}</div>` : ''}
-  </div>`;
-}
-
-function renderDmClose(c: CarouselContent, name: string, handle: string, t: DmTheme, W: number, H: number) {
-  return `<div style="width:${W}px;height:${H}px;background:${t.bg};font-family:'Inter',sans-serif;position:relative;display:flex;flex-direction:column;justify-content:center;align-items:center;padding:80px 72px;">
-    <div style="font-size:72px;color:${t.accent};margin-bottom:28px;">✳</div>
-    <div style="text-align:center;">
-      <p style="font-size:80px;font-weight:900;color:${t.text};line-height:1.08;letter-spacing:2px;text-transform:uppercase;margin-bottom:20px;">${esc(c.close.q)}</p>
-      <p style="font-size:80px;font-weight:900;color:${t.accent};line-height:1.08;letter-spacing:2px;text-transform:uppercase;">${esc(c.close.qHighlight)}</p>
-    </div>
-    <p style="font-size:30px;color:${t.sub};text-align:center;line-height:1.5;margin-top:32px;margin-bottom:48px;max-width:860px;">${esc(c.close.sub)}</p>
-    <div style="display:inline-flex;background:${t.accent};color:#fff;border-radius:60px;padding:22px 56px 30px;font-size:32px;font-weight:800;line-height:1.1;">${esc(c.close.cta)}</div>
-    <div style="position:absolute;bottom:48px;left:72px;display:flex;align-items:center;gap:12px;">
-      <div style="width:40px;height:40px;background:#333;border-radius:50%;"></div>
-      <span style="font-size:22px;color:${t.sub};font-weight:600;">${esc(name)} · ${esc(handle)}</span>
-    </div>
-  </div>`;
-}
-
-/* ═══════ SPLIT EDITORIAL ═══════ */
-interface SeTheme {
-  name: string; bg: string; imgBg: string; text: string; accent: string; sub: string;
-  swTop: string; swBot: string; swDot: string;
-}
-const SE_THEMES: SeTheme[] = [
-  { name:'Clássico', bg:'#ffffff', imgBg:'#2a2a2a', text:'#111111', accent:'#C4962A', sub:'#777777', swTop:'#fff', swBot:'#2a2a2a', swDot:'#C4962A' },
-  { name:'Creme',    bg:'#FAF8F3', imgBg:'#3a3530', text:'#2c2010', accent:'#8B6B1E', sub:'#999080', swTop:'#FAF8F3', swBot:'#3a3530', swDot:'#8B6B1E' },
-  { name:'Navy',     bg:'#F0F2F8', imgBg:'#0d1f4e', text:'#0d1f4e', accent:'#C4962A', sub:'#6a7a9a', swTop:'#F0F2F8', swBot:'#0d1f4e', swDot:'#C4962A' },
-  { name:'Escuro',   bg:'#1a1a1a', imgBg:'#0d0d0d', text:'#f0f0e8', accent:'#C4962A', sub:'#666', swTop:'#1a1a1a', swBot:'#0d0d0d', swDot:'#C4962A' },
-];
-
-function renderSeCover(c: CarouselContent, t: SeTheme, W: number, H: number, coverImg?: string, coverPos: number = 50) {
-  const imgContent = coverImg
-    ? `<div style="position:absolute;inset:0;background-image:url('${coverImg}');background-size:cover;background-position:center ${coverPos}%;"></div>`
-    : `<div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:linear-gradient(135deg,${t.imgBg},${t.accent}22);"><span style="font-size:48px;font-weight:900;color:rgba(255,255,255,.15);letter-spacing:4px;text-transform:uppercase;">FOTO</span></div>`;
-  return `<div style="width:${W}px;height:${H}px;display:flex;flex-direction:row;font-family:'Inter',sans-serif;overflow:hidden;">
-    <div style="width:46%;background:${t.imgBg};position:relative;display:flex;align-items:center;justify-content:center;flex-shrink:0;overflow:hidden;">
-      ${imgContent}
-      <div style="position:absolute;bottom:16px;left:16px;background:${t.accent};font-size:18px;font-weight:700;letter-spacing:2px;color:#000;padding:6px 14px;border-radius:4px;text-transform:uppercase;">${esc(c.cover.eyebrow)}</div>
-    </div>
-    <div style="flex:1;padding:64px 56px;display:flex;flex-direction:column;justify-content:center;background:${t.bg};">
-      <div style="font-size:20px;font-weight:700;letter-spacing:3px;color:${t.accent};text-transform:uppercase;margin-bottom:20px;">${esc(c.cover.eyebrow)}</div>
-      <div style="font-family:'Playfair Display',serif;font-size:64px;font-weight:900;color:${t.text};line-height:1.05;margin-bottom:20px;">${esc(c.cover.title)}</div>
-      <div style="font-size:28px;color:${t.sub};line-height:1.55;margin-bottom:24px;">${esc(c.cover.sub)}</div>
-      <div style="font-size:22px;font-weight:800;color:#fff;background:${t.accent};border-radius:8px;padding:18px 40px 24px;display:inline-block;width:fit-content;letter-spacing:1px;text-transform:uppercase;line-height:1.1;">${esc(c.cover.cta)}</div>
-    </div>
-  </div>`;
-}
-function renderSeSlide(s: CarouselContent['slides'][0], t: SeTheme, W: number, H: number, imageSrc?: string, imagePos: number = 50) {
-  return `<div style="width:${W}px;height:${H}px;background:${t.bg};font-family:'Inter',sans-serif;display:flex;flex-direction:column;justify-content:center;padding:80px 80px;position:relative;">
-    <div style="font-family:'Playfair Display',serif;font-size:160px;font-weight:900;color:${t.bg === '#ffffff' ? '#F2EDE4' : 'rgba(255,255,255,.04)'};line-height:1.1;position:absolute;top:40px;right:48px;">${s.num}</div>
-    <div style="font-size:14px;font-weight:700;letter-spacing:3px;color:${t.accent};text-transform:uppercase;margin-bottom:16px;">PASSO ${s.num}</div>
-    <div style="font-family:'Playfair Display',serif;font-size:52px;font-weight:900;color:${t.text};line-height:1.1;margin-bottom:20px;">${esc(s.title)}</div>
-    <div style="font-size:24px;color:${t.sub};line-height:1.6;margin-bottom:24px;">${esc(s.desc)}</div>
-    <div style="width:40px;height:2px;background:${t.accent};"></div>
-    ${imageSrc ? `<div style="flex:1;border-radius:16px;overflow:hidden;background-image:url('${imageSrc}');background-size:cover;background-position:center ${imagePos}%;margin-top:24px;min-height:0;"></div>` : ''}
-  </div>`;
-}
-function renderSeClose(c: CarouselContent, t: SeTheme, W: number, H: number) {
-  return `<div style="width:${W}px;height:${H}px;background:${t.bg};font-family:'Inter',sans-serif;display:flex;flex-direction:column;justify-content:center;padding:80px 80px;">
-    <div style="font-family:'Playfair Display',serif;font-size:64px;font-weight:900;color:${t.text};line-height:1.1;margin-bottom:28px;">${esc(c.close.q)} <span style="color:${t.accent}">${esc(c.close.qHighlight)}</span></div>
-    <div style="font-size:24px;color:${t.sub};line-height:1.6;margin-bottom:40px;">${esc(c.close.sub)}</div>
-    <div style="font-size:18px;font-weight:700;color:${t.text};letter-spacing:2px;text-transform:uppercase;border-bottom:2px solid ${t.text};display:inline-block;width:fit-content;padding-bottom:4px;">${esc(c.close.cta)}</div>
   </div>`;
 }
 
@@ -884,67 +696,237 @@ function renderAnClose(c: CarouselContent, t: AnTheme, W: number, H: number) {
   </div>`;
 }
 
-/* ═══════ HAND-DRAWN EDITORIAL ═══════ */
-interface HeTheme {
-  name: string; bg: string; text: string; accent: string; muted: string; line: string;
-  swTop: string; swBot: string; swDot: string;
-}
-const HE_THEMES: HeTheme[] = [
-  { name:'Linho',    bg:'#EDE8DF', text:'#111111', accent:'#E84830', muted:'#888888', line:'rgba(0,0,0,.04)', swTop:'#EDE8DF', swBot:'#e0d8cc', swDot:'#E84830' },
-  { name:'Creme',    bg:'#F5F0E6', text:'#2a2010', accent:'#C4962A', muted:'#999080', line:'rgba(80,60,20,.04)', swTop:'#F5F0E6', swBot:'#e8dfc8', swDot:'#C4962A' },
-  { name:'Azul',     bg:'#E8ECF4', text:'#0d1f4e', accent:'#3B82F6', muted:'#6a7a9a', line:'rgba(0,0,80,.04)', swTop:'#E8ECF4', swBot:'#d8dce8', swDot:'#3B82F6' },
-  { name:'Escuro',   bg:'#1a1814', text:'#e8e4d8', accent:'#E84830', muted:'#666', line:'rgba(255,255,255,.04)', swTop:'#1a1814', swBot:'#2a2820', swDot:'#E84830' },
+/* ═══════ EDITORIAL (edito) ═══════ */
+interface EdTheme { name:string; bg:string; text:string; accent:string; muted:string; swTop:string; swBot:string; swDot:string; }
+const ED_THEMES: EdTheme[] = [
+  { name:'Noir',   bg:'#0d0d0d', text:'#f0f0f0', accent:'#3B82F6', muted:'#555555', swTop:'#0d0d0d', swBot:'#1a1a1a', swDot:'#3B82F6' },
+  { name:'Roxo',   bg:'#0d0a14', text:'#f0eeff', accent:'#a78bfa', muted:'#665577', swTop:'#0d0a14', swBot:'#160f20', swDot:'#a78bfa' },
+  { name:'Verde',  bg:'#090e0a', text:'#e8f4e8', accent:'#22c55e', muted:'#335533', swTop:'#090e0a', swBot:'#0f1a10', swDot:'#22c55e' },
 ];
-
-function heLines(lineColor: string) {
-  return `background-image:repeating-linear-gradient(90deg,${lineColor} 0,${lineColor} 1px,transparent 1px,transparent 28px);`;
-}
-
-function renderHeCover(c: CarouselContent, t: HeTheme, W: number, H: number, coverImg?: string, coverPos: number = 50) {
-  const words = esc(c.cover.title).split(' ');
-  const lastTwo = words.slice(-2).join(' ');
-  const rest = words.slice(0, -2).join(' ');
-  return `<div style="width:${W}px;height:${H}px;background:${t.bg};${heLines(t.line)}font-family:'Inter',sans-serif;display:flex;flex-direction:column;padding:40px 48px 0;">
-    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:24px;flex-shrink:0;">
-      <span style="font-size:14px;font-weight:700;letter-spacing:3px;color:${t.muted};text-transform:uppercase;">${esc(c.cover.eyebrow)}</span>
-      <span style="font-size:12px;font-weight:700;letter-spacing:2px;color:${t.muted};">01</span>
+function renderEdCover(c: CarouselContent, t: EdTheme, W: number, H: number) {
+  return `<div style="width:${W}px;height:${H}px;background:${t.bg};font-family:'Inter',sans-serif;display:flex;flex-direction:column;padding:60px 64px;">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:48px;flex-shrink:0;">
+      <span style="font-size:13px;font-weight:700;letter-spacing:4px;color:${t.accent};text-transform:uppercase;">${esc(c.cover.eyebrow) || 'CAPA'}</span>
+      <span style="font-size:13px;font-weight:700;letter-spacing:2px;color:${t.muted};">01</span>
     </div>
-    <div style="flex:1;display:flex;flex-direction:column;justify-content:center;">
-      <div style="font-family:'Playfair Display',serif;font-size:64px;font-weight:900;color:${t.text};line-height:1.1;">${rest} <em style="font-style:italic;color:${t.accent};">${lastTwo}</em></div>
-      <div style="font-family:'Playfair Display',serif;font-size:22px;font-style:italic;color:${t.muted};line-height:1.5;margin-top:20px;max-width:80%;">${esc(c.cover.sub)}</div>
-      ${coverImg ? `<div style="height:260px;border-radius:12px;overflow:hidden;background-image:url('${coverImg}');background-size:cover;background-position:center ${coverPos}%;margin-top:28px;"></div>` : ''}
-    </div>
-    <div style="height:44px;border-top:1px solid ${t.line.replace('0.04', '0.12')};display:flex;align-items:center;justify-content:space-between;flex-shrink:0;">
-      <span style="font-size:14px;font-weight:700;color:${t.text};letter-spacing:1px;">${esc(c.cover.cta)}</span>
-      <span style="font-size:12px;font-weight:700;background:${t.text};color:${t.bg};padding:4px 12px;border-radius:12px;letter-spacing:1px;text-transform:uppercase;">→</span>
+    <div style="flex:1;display:flex;flex-direction:column;justify-content:flex-end;padding-bottom:48px;">
+      <div style="width:48px;height:3px;background:${t.accent};margin-bottom:36px;"></div>
+      <div style="font-size:${W>=1080?94:78}px;font-weight:900;color:${t.text};line-height:1.0;letter-spacing:-2px;">${esc(c.cover.title)}</div>
+      <div style="font-size:22px;color:${t.muted};margin-top:28px;line-height:1.5;max-width:80%;">${esc(c.cover.sub)}</div>
     </div>
   </div>`;
 }
-function renderHeSlide(s: CarouselContent['slides'][0], t: HeTheme, handle: string, W: number, H: number, imageSrc?: string, imagePos: number = 50) {
-  return `<div style="width:${W}px;height:${H}px;background:${t.bg};${heLines(t.line)}font-family:'Inter',sans-serif;display:flex;flex-direction:column;padding:40px 48px 0;">
-    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:20px;flex-shrink:0;">
-      <span style="font-size:14px;font-weight:700;letter-spacing:3px;color:${t.accent};text-transform:uppercase;">PASSO ${s.num}</span>
-      <span style="font-size:12px;font-weight:700;letter-spacing:2px;color:${t.muted};">${s.num}</span>
+function renderEdSlide(s: CarouselContent['slides'][0], t: EdTheme, W: number, H: number) {
+  return `<div style="width:${W}px;height:${H}px;background:${t.bg};font-family:'Inter',sans-serif;display:flex;flex-direction:column;padding:60px 64px;">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:48px;flex-shrink:0;">
+      <span style="font-size:13px;font-weight:700;letter-spacing:4px;color:${t.accent};text-transform:uppercase;">CONTEÚDO</span>
+      <span style="font-size:13px;font-weight:700;letter-spacing:2px;color:${t.muted};">${s.num}</span>
     </div>
     <div style="flex:1;display:flex;flex-direction:column;justify-content:center;">
-      <div style="font-family:'Playfair Display',serif;font-size:52px;font-weight:900;color:${t.text};line-height:1.1;margin-bottom:16px;">${esc(s.title)}</div>
-      <div style="font-family:'Playfair Display',serif;font-size:22px;font-style:italic;color:${t.muted};line-height:1.5;">${esc(s.desc)}</div>
-      ${imageSrc ? `<div style="flex:1;border-radius:12px;overflow:hidden;background-image:url('${imageSrc}');background-size:cover;background-position:center ${imagePos}%;margin-top:20px;min-height:0;"></div>` : ''}
+      <div style="font-size:64px;font-weight:900;color:${t.text};line-height:1.1;letter-spacing:-1px;margin-bottom:20px;">${esc(s.title)}</div>
+      <div style="width:32px;height:2px;background:${t.accent};margin-bottom:24px;"></div>
+      <div style="font-size:22px;color:${t.muted};line-height:1.6;">${esc(s.desc)}</div>
     </div>
-    <div style="height:44px;border-top:1px solid rgba(0,0,0,.12);display:flex;align-items:center;justify-content:space-between;flex-shrink:0;">
-      <span style="font-size:14px;font-weight:700;color:${t.text};letter-spacing:1px;">${esc(handle)}</span>
-      <span style="font-size:12px;font-weight:700;background:${t.text};color:${t.bg};padding:4px 12px;border-radius:12px;letter-spacing:1px;text-transform:uppercase;">→</span>
+    ${s.pill ? `<div style="flex-shrink:0;margin-top:24px;"><span style="font-size:13px;font-weight:700;letter-spacing:2px;color:${t.accent};text-transform:uppercase;">${esc(s.pill)}</span></div>` : ''}
+  </div>`;
+}
+function renderEdClose(c: CarouselContent, t: EdTheme, W: number, H: number) {
+  return `<div style="width:${W}px;height:${H}px;background:${t.bg};font-family:'Inter',sans-serif;display:flex;flex-direction:column;padding:60px 64px;">
+    <div style="margin-bottom:48px;flex-shrink:0;">
+      <span style="font-size:13px;font-weight:700;letter-spacing:4px;color:${t.accent};text-transform:uppercase;">FECHAMENTO</span>
+    </div>
+    <div style="flex:1;display:flex;flex-direction:column;justify-content:center;">
+      <div style="font-size:64px;font-weight:900;color:${t.text};line-height:1.1;letter-spacing:-1px;margin-bottom:28px;">${esc(c.close.q)} <span style="color:${t.accent};">${esc(c.close.qHighlight)}</span></div>
+      <div style="font-size:22px;color:${t.muted};line-height:1.6;margin-bottom:36px;">${esc(c.close.sub)}</div>
+      <div style="border:2px solid ${t.accent};color:${t.accent};font-size:14px;font-weight:700;letter-spacing:2px;padding:12px 28px;border-radius:4px;width:fit-content;text-transform:uppercase;">${esc(c.close.cta)}</div>
     </div>
   </div>`;
 }
-function renderHeClose(c: CarouselContent, t: HeTheme, W: number, H: number) {
-  return `<div style="width:${W}px;height:${H}px;background:${t.bg};${heLines(t.line)}font-family:'Inter',sans-serif;display:flex;flex-direction:column;padding:40px 48px 0;">
-    <div style="flex:1;display:flex;flex-direction:column;justify-content:center;">
-      <div style="font-family:'Playfair Display',serif;font-size:60px;font-weight:900;color:${t.text};line-height:1.1;margin-bottom:20px;">${esc(c.close.q)} <em style="font-style:italic;color:${t.accent};">${esc(c.close.qHighlight)}</em></div>
-      <div style="font-family:'Playfair Display',serif;font-size:22px;font-style:italic;color:${t.muted};line-height:1.5;margin-bottom:32px;">${esc(c.close.sub)}</div>
-      <div style="background:${t.text};color:${t.bg};font-size:16px;font-weight:700;padding:14px 32px;border-radius:24px;width:fit-content;">${esc(c.close.cta)}</div>
+
+/* ═══════ BOLD (bold) ═══════ */
+interface BoldTheme { name:string; bg:string; text:string; accent:string; accent2:string; muted:string; swTop:string; swBot:string; swDot:string; }
+const BOLD_THEMES: BoldTheme[] = [
+  { name:'Preto',  bg:'#0a0a0a', text:'#ffffff', accent:'#FFE600', accent2:'#0066FF', muted:'#444444', swTop:'#0a0a0a', swBot:'#111111', swDot:'#FFE600' },
+  { name:'Roxo',   bg:'#090012', text:'#ffffff', accent:'#bf5cf3', accent2:'#06b6d4', muted:'#553377', swTop:'#090012', swBot:'#100020', swDot:'#bf5cf3' },
+  { name:'Fogo',   bg:'#0a0200', text:'#ffffff', accent:'#FF6B00', accent2:'#ff2d55', muted:'#553311', swTop:'#0a0200', swBot:'#110400', swDot:'#FF6B00' },
+];
+function renderBoldCover(c: CarouselContent, t: BoldTheme, W: number, H: number) {
+  return `<div style="width:${W}px;height:${H}px;background:${t.bg};font-family:'Inter',sans-serif;display:flex;flex-direction:column;padding:64px;overflow:hidden;">
+    <div style="margin-bottom:32px;flex-shrink:0;">
+      <span style="font-size:12px;font-weight:900;letter-spacing:3px;background:${t.accent};color:#000;padding:6px 14px;border-radius:4px;text-transform:uppercase;">${esc(c.cover.eyebrow) || 'NOVO'}</span>
     </div>
-    <div style="height:44px;border-top:1px solid ${t.line.replace('0.04', '0.12')};flex-shrink:0;"></div>
+    <div style="flex:1;display:flex;flex-direction:column;justify-content:center;">
+      <div style="font-size:${W>=1080?150:120}px;font-weight:900;color:${t.accent};line-height:0.88;letter-spacing:-5px;margin-bottom:16px;">01</div>
+      <div style="font-size:${W>=1080?72:60}px;font-weight:900;color:${t.text};line-height:1.0;letter-spacing:-1px;text-transform:uppercase;">${esc(c.cover.title)}</div>
+    </div>
+    <div style="flex-shrink:0;margin-top:24px;">
+      <span style="font-size:12px;font-weight:900;letter-spacing:3px;border:2px solid ${t.muted};color:${t.muted};padding:6px 14px;border-radius:4px;text-transform:uppercase;">${esc(c.cover.sub).slice(0,30)}</span>
+    </div>
+  </div>`;
+}
+function renderBoldSlide(s: CarouselContent['slides'][0], t: BoldTheme, W: number, H: number) {
+  return `<div style="width:${W}px;height:${H}px;background:${t.bg};font-family:'Inter',sans-serif;display:flex;flex-direction:column;padding:64px;overflow:hidden;">
+    <div style="flex:1;display:flex;flex-direction:column;justify-content:center;">
+      <div style="font-size:${W>=1080?165:135}px;font-weight:900;color:${t.accent};line-height:0.85;letter-spacing:-6px;margin-bottom:12px;">${s.num}</div>
+      <div style="font-size:${W>=1080?72:58}px;font-weight:900;color:${t.text};line-height:1.0;letter-spacing:-1px;text-transform:uppercase;margin-bottom:20px;">${esc(s.title)}</div>
+      <div style="font-size:20px;color:${t.muted};line-height:1.5;">${esc(s.desc)}</div>
+    </div>
+    ${s.pill ? `<div style="flex-shrink:0;margin-top:16px;"><span style="font-size:11px;font-weight:900;letter-spacing:3px;background:${t.accent2};color:#fff;padding:6px 14px;border-radius:4px;text-transform:uppercase;">${esc(s.pill)}</span></div>` : ''}
+  </div>`;
+}
+function renderBoldClose(c: CarouselContent, t: BoldTheme, W: number, H: number) {
+  return `<div style="width:${W}px;height:${H}px;background:${t.bg};font-family:'Inter',sans-serif;display:flex;flex-direction:column;padding:64px;overflow:hidden;">
+    <div style="margin-bottom:24px;flex-shrink:0;">
+      <span style="font-size:12px;font-weight:900;letter-spacing:3px;color:${t.muted};text-transform:uppercase;">CTA</span>
+    </div>
+    <div style="flex:1;display:flex;flex-direction:column;justify-content:center;">
+      <div style="font-size:${W>=1080?82:66}px;font-weight:900;color:${t.accent2};line-height:1.0;letter-spacing:-2px;text-transform:uppercase;margin-bottom:24px;">${esc(c.close.q)} ${esc(c.close.qHighlight)}</div>
+      <div style="font-size:22px;color:${t.muted};line-height:1.5;">${esc(c.close.sub)}</div>
+    </div>
+  </div>`;
+}
+
+/* ═══════ FRAME (frame) ═══════ */
+interface FrTheme { name:string; bg:string; glow:string; text:string; accent:string; muted:string; swTop:string; swBot:string; swDot:string; }
+const FR_THEMES: FrTheme[] = [
+  { name:'Azul',   bg:'#06091a', glow:'rgba(59,130,246,0.2)',  text:'#e8eeff', accent:'#60a5fa', muted:'#4a5a7a', swTop:'#06091a', swBot:'#0a0e24', swDot:'#60a5fa' },
+  { name:'Verde',  bg:'#050f07', glow:'rgba(34,197,94,0.18)', text:'#e6f4e6', accent:'#4ade80', muted:'#3a6a3a', swTop:'#050f07', swBot:'#080f08', swDot:'#4ade80' },
+  { name:'Rosa',   bg:'#12060e', glow:'rgba(236,72,153,0.2)',  text:'#fce8f8', accent:'#f472b6', muted:'#7a3a6a', swTop:'#12060e', swBot:'#18080e', swDot:'#f472b6' },
+];
+function renderFrCover(c: CarouselContent, t: FrTheme, W: number, H: number) {
+  const cx=W/2, cy=Math.round(H*0.38);
+  return `<div style="width:${W}px;height:${H}px;background:${t.bg};background-image:radial-gradient(ellipse ${Math.round(W*0.7)}px ${Math.round(H*0.5)}px at ${cx}px ${cy}px,${t.glow} 0%,transparent 70%);font-family:'Inter',sans-serif;display:flex;flex-direction:column;padding:60px 64px;">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:60px;flex-shrink:0;">
+      <span style="font-size:12px;font-weight:700;letter-spacing:4px;color:${t.accent};text-transform:uppercase;">${esc(c.cover.eyebrow)||'CAPA'}</span>
+      <span style="font-size:12px;color:${t.muted};">01</span>
+    </div>
+    <div style="flex:1;display:flex;flex-direction:column;justify-content:center;">
+      <div style="font-size:${W>=1080?88:72}px;font-weight:900;color:${t.text};line-height:1.05;letter-spacing:-2px;margin-bottom:24px;">${esc(c.cover.title)}</div>
+      <div style="font-size:22px;color:${t.muted};line-height:1.6;">${esc(c.cover.sub)}</div>
+    </div>
+    <div style="flex-shrink:0;padding-top:32px;"><span style="font-size:14px;color:${t.muted};">arrasta →</span></div>
+  </div>`;
+}
+function renderFrSlide(s: CarouselContent['slides'][0], t: FrTheme, W: number, H: number) {
+  const cx=W/2, cy=Math.round(H*0.33);
+  return `<div style="width:${W}px;height:${H}px;background:${t.bg};background-image:radial-gradient(ellipse ${Math.round(W*0.65)}px ${Math.round(H*0.45)}px at ${cx}px ${cy}px,${t.glow} 0%,transparent 70%);font-family:'Inter',sans-serif;display:flex;flex-direction:column;padding:60px 64px;">
+    <div style="margin-bottom:48px;flex-shrink:0;">
+      <span style="font-size:12px;font-weight:700;letter-spacing:4px;color:${t.accent};text-transform:uppercase;">${s.num}</span>
+    </div>
+    <div style="flex:1;display:flex;flex-direction:column;justify-content:center;">
+      <div style="font-size:64px;font-weight:900;color:${t.text};line-height:1.1;letter-spacing:-1px;margin-bottom:24px;">${esc(s.title)}</div>
+      <div style="font-size:22px;color:${t.muted};line-height:1.6;">${esc(s.desc)}</div>
+    </div>
+  </div>`;
+}
+function renderFrClose(c: CarouselContent, t: FrTheme, W: number, H: number) {
+  const cx=W/2, cy=Math.round(H*0.5);
+  return `<div style="width:${W}px;height:${H}px;background:${t.bg};background-image:radial-gradient(ellipse ${Math.round(W*0.6)}px ${Math.round(H*0.5)}px at ${cx}px ${cy}px,${t.glow} 0%,transparent 70%);font-family:'Inter',sans-serif;display:flex;flex-direction:column;padding:60px 64px;">
+    <div style="flex:1;display:flex;flex-direction:column;justify-content:center;">
+      <div style="font-size:68px;font-weight:900;color:${t.text};line-height:1.1;letter-spacing:-1px;margin-bottom:24px;">${esc(c.close.q)} <span style="color:${t.accent};">${esc(c.close.qHighlight)}</span></div>
+      <div style="font-size:22px;color:${t.muted};line-height:1.6;margin-bottom:36px;">${esc(c.close.sub)}</div>
+      <div style="border:1px solid ${t.accent}66;color:${t.accent};font-size:14px;font-weight:700;letter-spacing:2px;padding:14px 28px;border-radius:8px;width:fit-content;text-transform:uppercase;">${esc(c.close.cta)}</div>
+    </div>
+  </div>`;
+}
+
+/* ═══════ QUOTE (quote) ═══════ */
+interface QuTheme { name:string; bg:string; text:string; accent:string; muted:string; swTop:string; swBot:string; swDot:string; }
+const QU_THEMES: QuTheme[] = [
+  { name:'Noir',   bg:'#111111', text:'#f0f0f0', accent:'#3B82F6', muted:'#555555', swTop:'#111', swBot:'#1a1a1a', swDot:'#3B82F6' },
+  { name:'Creme',  bg:'#1a1510', text:'#f5f0e0', accent:'#C4962A', muted:'#665540', swTop:'#1a1510', swBot:'#221c14', swDot:'#C4962A' },
+  { name:'Roxo',   bg:'#0f0a18', text:'#f0eaff', accent:'#a78bfa', muted:'#554477', swTop:'#0f0a18', swBot:'#160f22', swDot:'#a78bfa' },
+];
+function renderQuCover(c: CarouselContent, t: QuTheme, W: number, H: number) {
+  return `<div style="width:${W}px;height:${H}px;background:${t.bg};font-family:'Georgia',serif;display:flex;flex-direction:column;padding:64px 72px;">
+    <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:32px;flex-shrink:0;">
+      <div style="font-size:130px;font-weight:900;color:${t.accent};line-height:0.65;">"</div>
+      <span style="font-family:'Inter',sans-serif;font-size:12px;font-weight:700;letter-spacing:3px;color:${t.muted};text-transform:uppercase;">01</span>
+    </div>
+    <div style="flex:1;display:flex;flex-direction:column;justify-content:center;">
+      <div style="font-size:${W>=1080?56:46}px;font-style:italic;font-weight:700;color:${t.text};line-height:1.2;margin-bottom:24px;">${esc(c.cover.title)}</div>
+      <div style="font-size:20px;font-style:italic;color:${t.muted};line-height:1.6;">${esc(c.cover.sub)}</div>
+    </div>
+    <div style="font-family:'Inter',sans-serif;font-size:13px;font-weight:700;letter-spacing:2px;color:${t.muted};text-transform:uppercase;flex-shrink:0;padding-top:28px;">${esc(c.cover.eyebrow)}</div>
+  </div>`;
+}
+function renderQuSlide(s: CarouselContent['slides'][0], t: QuTheme, W: number, H: number) {
+  return `<div style="width:${W}px;height:${H}px;background:${t.bg};font-family:'Georgia',serif;display:flex;flex-direction:column;padding:64px 72px;">
+    <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:24px;flex-shrink:0;">
+      <div style="font-size:110px;font-weight:900;color:${t.accent};line-height:0.65;">"</div>
+      <span style="font-family:'Inter',sans-serif;font-size:12px;font-weight:700;letter-spacing:3px;color:${t.muted};">${s.num}</span>
+    </div>
+    <div style="flex:1;display:flex;flex-direction:column;justify-content:center;">
+      <div style="font-size:${W>=1080?52:44}px;font-style:italic;font-weight:700;color:${t.text};line-height:1.2;margin-bottom:20px;">${esc(s.title)}</div>
+      <div style="font-size:20px;font-style:italic;color:${t.muted};line-height:1.7;">${esc(s.desc)}</div>
+    </div>
+    ${s.pill ? `<div style="flex-shrink:0;padding-top:20px;"><span style="font-family:'Inter',sans-serif;font-size:11px;font-weight:700;letter-spacing:2px;color:${t.accent};text-transform:uppercase;">${esc(s.pill)}</span></div>` : ''}
+  </div>`;
+}
+function renderQuClose(c: CarouselContent, t: QuTheme, W: number, H: number) {
+  return `<div style="width:${W}px;height:${H}px;background:${t.bg};font-family:'Georgia',serif;display:flex;flex-direction:column;padding:64px 72px;">
+    <div style="font-size:110px;font-weight:900;color:${t.accent};line-height:0.65;margin-bottom:20px;flex-shrink:0;">"</div>
+    <div style="flex:1;display:flex;flex-direction:column;justify-content:center;">
+      <div style="font-size:${W>=1080?52:44}px;font-style:italic;font-weight:700;color:${t.text};line-height:1.2;margin-bottom:20px;">${esc(c.close.q)} <span style="color:${t.accent};">${esc(c.close.qHighlight)}</span></div>
+      <div style="font-size:20px;font-style:italic;color:${t.muted};line-height:1.7;margin-bottom:28px;">${esc(c.close.sub)}</div>
+      <div style="font-family:'Inter',sans-serif;font-size:13px;font-weight:700;letter-spacing:2px;color:${t.accent};text-transform:uppercase;">${esc(c.close.cta)}</div>
+    </div>
+  </div>`;
+}
+
+/* ═══════ DATA (data) ═══════ */
+interface DaTheme { name:string; bg:string; text:string; accent:string; muted:string; barBg:string; swTop:string; swBot:string; swDot:string; }
+const DA_THEMES: DaTheme[] = [
+  { name:'Claro',  bg:'#fafafa', text:'#111111', accent:'#2563EB', muted:'#888888', barBg:'#e4e4e4', swTop:'#fafafa', swBot:'#f0f0f0', swDot:'#2563EB' },
+  { name:'Escuro', bg:'#111111', text:'#f0f0f0', accent:'#60a5fa', muted:'#555555', barBg:'#222222', swTop:'#111', swBot:'#1a1a1a', swDot:'#60a5fa' },
+  { name:'Verde',  bg:'#f5faf5', text:'#0a200a', accent:'#16a34a', muted:'#668866', barBg:'#d0e8d0', swTop:'#f5faf5', swBot:'#eaf4ea', swDot:'#16a34a' },
+];
+function _daBar(label: string, pct: number, t: DaTheme): string {
+  return `<div style="margin-bottom:18px;">
+    <div style="display:flex;justify-content:space-between;margin-bottom:7px;">
+      <span style="font-size:17px;color:${t.muted};font-family:'Inter',monospace;">${label}</span>
+      <span style="font-size:17px;font-weight:700;color:${t.text};font-family:'Inter',monospace;">${pct}%</span>
+    </div>
+    <div style="height:8px;background:${t.barBg};border-radius:4px;overflow:hidden;">
+      <div style="height:100%;width:${pct}%;background:${t.accent};border-radius:4px;"></div>
+    </div>
+  </div>`;
+}
+function renderDaCover(c: CarouselContent, t: DaTheme, W: number, H: number) {
+  const bigNum = (esc(c.cover.title).match(/[\d.,]+%?/) || [''])[0] || esc(c.cover.title).slice(0,5);
+  const rest = esc(c.cover.title).replace(bigNum,'').trim();
+  return `<div style="width:${W}px;height:${H}px;background:${t.bg};font-family:'Inter',sans-serif;display:flex;flex-direction:column;padding:60px 64px;">
+    <div style="margin-bottom:28px;flex-shrink:0;">
+      <span style="font-size:12px;font-weight:700;letter-spacing:3px;color:${t.muted};text-transform:uppercase;">${esc(c.cover.eyebrow)||'DADOS'}</span>
+    </div>
+    <div style="flex:1;display:flex;flex-direction:column;justify-content:center;">
+      <div style="font-size:${W>=1080?168:136}px;font-weight:900;color:${t.accent};line-height:0.82;letter-spacing:-5px;margin-bottom:12px;">${bigNum||'93%'}</div>
+      <div style="font-size:32px;font-weight:700;color:${t.text};line-height:1.2;margin-bottom:16px;">${rest||esc(c.cover.sub).slice(0,50)}</div>
+      <div style="font-size:18px;color:${t.muted};line-height:1.6;">${esc(c.cover.sub)}</div>
+    </div>
+  </div>`;
+}
+function renderDaSlide(s: CarouselContent['slides'][0], t: DaTheme, W: number, H: number) {
+  const lines = esc(s.desc).split(/[,;•\n]/).map(l=>l.trim()).filter(Boolean).slice(0,4);
+  const pcts = [88,71,54,38].slice(0,lines.length);
+  const bars = lines.map((l,i) => _daBar(l, pcts[i], t)).join('');
+  return `<div style="width:${W}px;height:${H}px;background:${t.bg};font-family:'Inter',sans-serif;display:flex;flex-direction:column;padding:60px 64px;">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:28px;flex-shrink:0;">
+      <span style="font-size:12px;font-weight:700;letter-spacing:3px;color:${t.muted};text-transform:uppercase;">${s.num}</span>
+    </div>
+    <div style="flex:1;display:flex;flex-direction:column;justify-content:center;">
+      <div style="font-size:48px;font-weight:900;color:${t.text};line-height:1.1;margin-bottom:32px;">${esc(s.title)}</div>
+      <div>${bars}</div>
+    </div>
+  </div>`;
+}
+function renderDaClose(c: CarouselContent, t: DaTheme, W: number, H: number) {
+  return `<div style="width:${W}px;height:${H}px;background:${t.bg};font-family:'Inter',sans-serif;display:flex;flex-direction:column;padding:60px 64px;">
+    <div style="flex:1;display:flex;flex-direction:column;justify-content:center;">
+      <div style="font-size:64px;font-weight:900;color:${t.text};line-height:1.1;margin-bottom:24px;">${esc(c.close.q)} <span style="color:${t.accent};">${esc(c.close.qHighlight)}</span></div>
+      <div style="font-size:20px;color:${t.muted};line-height:1.6;margin-bottom:32px;">${esc(c.close.sub)}</div>
+      <div style="background:${t.accent};color:#fff;font-size:15px;font-weight:700;letter-spacing:1px;padding:16px 32px;border-radius:8px;width:fit-content;">${esc(c.close.cta)}</div>
+    </div>
   </div>`;
 }
 
@@ -988,21 +970,22 @@ export function CarouselScreen({ content, onContentChange, onStartOver, onBackTo
   const aspect = ASPECT_RATIOS.find(a => a.id === aspectId) || ASPECT_RATIOS[0];
   const W = aspect.w;
   const H = aspect.h;
-  const [mode, setMode] = useState<'twitter' | 'threads' | 'linkedin' | 'warm' | 'boldtypo' | 'gridbiz' | 'attention' | 'darkmin' | 'split' | 'bleed' | 'shape' | 'clean' | 'annot' | 'editorial'>(() => (localStorage.getItem('vs_mode') as any) || 'twitter');
+  const [mode, setMode] = useState<'twitter' | 'threads' | 'linkedin' | 'boldtypo' | 'gridbiz' | 'attention' | 'bleed' | 'shape' | 'clean' | 'annot' | 'edito' | 'bold' | 'frame' | 'quote' | 'data'>(() => (localStorage.getItem('vs_mode') as any) || 'twitter');
   const [twIdx, setTwIdx] = useState(() => Number(localStorage.getItem('vs_twIdx')) || 0);
   const [thIdx, setThIdx] = useState(() => Number(localStorage.getItem('vs_thIdx')) || 0);
   const [liIdx, setLiIdx] = useState(() => Number(localStorage.getItem('vs_liIdx')) || 0);
-  const [wmIdx, setWmIdx] = useState(() => Number(localStorage.getItem('vs_wmIdx')) || 0);
   const [btIdx, setBtIdx] = useState(() => Number(localStorage.getItem('vs_btIdx')) || 0);
   const [gbIdx, setGbIdx] = useState(() => Number(localStorage.getItem('vs_gbIdx')) || 0);
   const [agIdx, setAgIdx] = useState(() => Number(localStorage.getItem('vs_agIdx')) || 0);
-  const [dmIdx, setDmIdx] = useState(() => Number(localStorage.getItem('vs_dmIdx')) || 0);
-  const [seIdx, setSeIdx] = useState(() => Number(localStorage.getItem('vs_seIdx')) || 0);
   const [fbIdx, setFbIdx] = useState(() => Number(localStorage.getItem('vs_fbIdx')) || 0);
   const [gsIdx, setGsIdx] = useState(() => Number(localStorage.getItem('vs_gsIdx')) || 0);
   const [ucIdx, setUcIdx] = useState(() => Number(localStorage.getItem('vs_ucIdx')) || 0);
   const [anIdx, setAnIdx] = useState(() => Number(localStorage.getItem('vs_anIdx')) || 0);
-  const [heIdx, setHeIdx] = useState(() => Number(localStorage.getItem('vs_heIdx')) || 0);
+  const [edIdx, setEdIdx] = useState(() => Number(localStorage.getItem('vs_edIdx')) || 0);
+  const [boldIdx, setBoldIdx] = useState(() => Number(localStorage.getItem('vs_boldIdx')) || 0);
+  const [frIdx, setFrIdx] = useState(() => Number(localStorage.getItem('vs_frIdx')) || 0);
+  const [quIdx, setQuIdx] = useState(() => Number(localStorage.getItem('vs_quIdx')) || 0);
+  const [daIdx, setDaIdx] = useState(() => Number(localStorage.getItem('vs_daIdx')) || 0);
   const [avatarSrc, setAvatarSrc] = useState<string | null>(() => localStorage.getItem('vs_avatar'));
   const [name, setName] = useState(() => localStorage.getItem('vs_name') || 'Seu Nome');
   const [handle, setHandle] = useState(() => localStorage.getItem('vs_handle') || '@seuhandle');
@@ -1010,6 +993,7 @@ export function CarouselScreen({ content, onContentChange, onStartOver, onBackTo
   const [editData, setEditData] = useState<any>({});
   const [coverImage, setCoverImage] = useState<string | null>(null);
   const [coverImagePos, setCoverImagePos] = useState(50);
+  const [coverGenerating, setCoverGenerating] = useState(false);
   const [slideImages, setSlideImages] = useState<Record<string, string>>({});
   const [slideImagePos, setSlideImagePos] = useState<Record<string, number>>({}); // 0-100, vertical position
   const [slideExtraImages, setSlideExtraImages] = useState<Record<string, string[]>>({});
@@ -1046,17 +1030,18 @@ export function CarouselScreen({ content, onContentChange, onStartOver, onBackTo
   useEffect(() => { localStorage.setItem('vs_twIdx', String(twIdx)); }, [twIdx]);
   useEffect(() => { localStorage.setItem('vs_thIdx', String(thIdx)); }, [thIdx]);
   useEffect(() => { localStorage.setItem('vs_liIdx', String(liIdx)); }, [liIdx]);
-  useEffect(() => { localStorage.setItem('vs_wmIdx', String(wmIdx)); }, [wmIdx]);
   useEffect(() => { localStorage.setItem('vs_btIdx', String(btIdx)); }, [btIdx]);
   useEffect(() => { localStorage.setItem('vs_gbIdx', String(gbIdx)); }, [gbIdx]);
   useEffect(() => { localStorage.setItem('vs_agIdx', String(agIdx)); }, [agIdx]);
-  useEffect(() => { localStorage.setItem('vs_dmIdx', String(dmIdx)); }, [dmIdx]);
-  useEffect(() => { localStorage.setItem('vs_seIdx', String(seIdx)); }, [seIdx]);
   useEffect(() => { localStorage.setItem('vs_fbIdx', String(fbIdx)); }, [fbIdx]);
   useEffect(() => { localStorage.setItem('vs_gsIdx', String(gsIdx)); }, [gsIdx]);
   useEffect(() => { localStorage.setItem('vs_ucIdx', String(ucIdx)); }, [ucIdx]);
   useEffect(() => { localStorage.setItem('vs_anIdx', String(anIdx)); }, [anIdx]);
-  useEffect(() => { localStorage.setItem('vs_heIdx', String(heIdx)); }, [heIdx]);
+  useEffect(() => { localStorage.setItem('vs_edIdx', String(edIdx)); }, [edIdx]);
+  useEffect(() => { localStorage.setItem('vs_boldIdx', String(boldIdx)); }, [boldIdx]);
+  useEffect(() => { localStorage.setItem('vs_frIdx', String(frIdx)); }, [frIdx]);
+  useEffect(() => { localStorage.setItem('vs_quIdx', String(quIdx)); }, [quIdx]);
+  useEffect(() => { localStorage.setItem('vs_daIdx', String(daIdx)); }, [daIdx]);
   useEffect(() => {
     try {
       if (avatarSrc) localStorage.setItem('vs_avatar', avatarSrc);
@@ -1114,6 +1099,22 @@ export function CarouselScreen({ content, onContentChange, onStartOver, onBackTo
     reader.readAsDataURL(file);
   };
 
+  const handleGenerateAICover = async () => {
+    if (!hasOpenAIKey()) {
+      alert('Adicione sua chave da API do OpenAI em Configurações para usar essa função.');
+      return;
+    }
+    setCoverGenerating(true);
+    try {
+      const dataUrl = await generateCoverImage(content.cover.title, content.cover.sub);
+      setCoverImage(dataUrl);
+    } catch (e: any) {
+      alert(`Erro ao gerar imagem: ${e.message}`);
+    } finally {
+      setCoverGenerating(false);
+    }
+  };
+
   const handleExtraImageUpload = (e: { target: HTMLInputElement }) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -1153,12 +1154,6 @@ export function CarouselScreen({ content, onContentChange, onStartOver, onBackTo
       const layout = slideGridLayout[s.num] || 'single';
       const extras = slideExtraImages[s.num] || [];
       return renderLiSlide(s, idx, content.slides.length, total, t, W, H, slideImages[s.num], slideImagePos[s.num] ?? 50, layout, extras);
-    } else if (m === 'warm') {
-      const t = WM_THEMES[wmIdx];
-      const s = content.slides[idx - 1];
-      if (idx === 0) return renderWmCover(content, t, W, H, coverImage ?? undefined, coverImagePos);
-      if (idx === total - 1) return renderWmClose(content, t, W, H);
-      return renderWmSlide(s, t, W, H, slideImages[s.num], slideImagePos[s.num] ?? 50, slideGridLayout[s.num] || 'single', slideExtraImages[s.num] || []);
     } else if (m === 'boldtypo') {
       const t = BT_THEMES[btIdx];
       const s = content.slides[idx - 1];
@@ -1177,17 +1172,6 @@ export function CarouselScreen({ content, onContentChange, onStartOver, onBackTo
       if (idx === 0) return renderAgCover(content, name, handle, avatarSrc, t, W, H, coverImage ?? undefined, coverImagePos);
       if (idx === total - 1) return renderAgClose(content, name, handle, avatarSrc, t, W, H);
       return renderAgSlide(s, name, handle, avatarSrc, t, W, H, slideImages[s.num], slideImagePos[s.num] ?? 50, slideGridLayout[s.num] || 'single', slideExtraImages[s.num] || []);
-    } else if (m === 'darkmin') {
-      const t = DM_THEMES[dmIdx];
-      const s = content.slides[idx - 1];
-      if (idx === 0) return renderDmCover(content, name, handle, t, W, H, coverImage ?? undefined, coverImagePos);
-      if (idx === total - 1) return renderDmClose(content, name, handle, t, W, H);
-      return renderDmSlide(s, name, handle, t, W, H, slideImages[s.num], slideImagePos[s.num] ?? 50, slideGridLayout[s.num] || 'single', slideExtraImages[s.num] || []);
-    } else if (m === 'split') {
-      const t = SE_THEMES[seIdx]; const s = content.slides[idx - 1];
-      if (idx === 0) return renderSeCover(content, t, W, H, coverImage ?? undefined, coverImagePos);
-      if (idx === total - 1) return renderSeClose(content, t, W, H);
-      return renderSeSlide(s, t, W, H, slideImages[s.num], slideImagePos[s.num] ?? 50);
     } else if (m === 'bleed') {
       const t = FB_THEMES[fbIdx]; const s = content.slides[idx - 1];
       if (idx === 0) return renderFbCover(content, t, W, H, coverImage ?? undefined, coverImagePos);
@@ -1208,11 +1192,31 @@ export function CarouselScreen({ content, onContentChange, onStartOver, onBackTo
       if (idx === 0) return renderAnCover(content, t, W, H, coverImage ?? undefined, coverImagePos);
       if (idx === total - 1) return renderAnClose(content, t, W, H);
       return renderAnSlide(s, t, W, H, slideImages[s.num], slideImagePos[s.num] ?? 50);
-    } else {
-      const t = HE_THEMES[heIdx]; const s = content.slides[idx - 1];
-      if (idx === 0) return renderHeCover(content, t, W, H, coverImage ?? undefined, coverImagePos);
-      if (idx === total - 1) return renderHeClose(content, t, W, H);
-      return renderHeSlide(s, t, handle, W, H, slideImages[s.num], slideImagePos[s.num] ?? 50);
+    } else if (m === 'edito') {
+      const t = ED_THEMES[edIdx]; const s = content.slides[idx - 1];
+      if (idx === 0) return renderEdCover(content, t, W, H);
+      if (idx === total - 1) return renderEdClose(content, t, W, H);
+      return renderEdSlide(s, t, W, H);
+    } else if (m === 'bold') {
+      const t = BOLD_THEMES[boldIdx]; const s = content.slides[idx - 1];
+      if (idx === 0) return renderBoldCover(content, t, W, H);
+      if (idx === total - 1) return renderBoldClose(content, t, W, H);
+      return renderBoldSlide(s, t, W, H);
+    } else if (m === 'frame') {
+      const t = FR_THEMES[frIdx]; const s = content.slides[idx - 1];
+      if (idx === 0) return renderFrCover(content, t, W, H);
+      if (idx === total - 1) return renderFrClose(content, t, W, H);
+      return renderFrSlide(s, t, W, H);
+    } else if (m === 'quote') {
+      const t = QU_THEMES[quIdx]; const s = content.slides[idx - 1];
+      if (idx === 0) return renderQuCover(content, t, W, H);
+      if (idx === total - 1) return renderQuClose(content, t, W, H);
+      return renderQuSlide(s, t, W, H);
+    } else if (m === 'data') {
+      const t = DA_THEMES[daIdx]; const s = content.slides[idx - 1];
+      if (idx === 0) return renderDaCover(content, t, W, H);
+      if (idx === total - 1) return renderDaClose(content, t, W, H);
+      return renderDaSlide(s, t, W, H);
     }
     return '';
   };
@@ -1222,10 +1226,12 @@ export function CarouselScreen({ content, onContentChange, onStartOver, onBackTo
   const getBgColor = (m?: string) => {
     const bgMap: Record<string, string> = {
       twitter: twTheme.bg, threads: thTheme.thBg, linkedin: liTheme.bg,
-      warm: WM_THEMES[wmIdx].bg, boldtypo: BT_THEMES[btIdx].bg,
-      gridbiz: GB_THEMES[gbIdx].bg, attention: AG_THEMES[agIdx].bg, darkmin: DM_THEMES[dmIdx].bg,
-      split: SE_THEMES[seIdx].bg, bleed: FB_THEMES[fbIdx].bg2, shape: GS_THEMES[gsIdx].bg,
-      clean: UC_THEMES[ucIdx].bg, annot: AN_THEMES[anIdx].bg, editorial: HE_THEMES[heIdx].bg,
+      boldtypo: BT_THEMES[btIdx].bg,
+      gridbiz: GB_THEMES[gbIdx].bg, attention: AG_THEMES[agIdx].bg,
+      bleed: FB_THEMES[fbIdx].bg2, shape: GS_THEMES[gsIdx].bg,
+      clean: UC_THEMES[ucIdx].bg, annot: AN_THEMES[anIdx].bg,
+      edito: ED_THEMES[edIdx].bg, bold: BOLD_THEMES[boldIdx].bg, frame: FR_THEMES[frIdx].bg,
+      quote: QU_THEMES[quIdx].bg, data: DA_THEMES[daIdx].bg,
     };
     return bgMap[m || mode] || '#fff';
   };
@@ -1306,17 +1312,18 @@ export function CarouselScreen({ content, onContentChange, onStartOver, onBackTo
     twitter:   { themes: TW_THEMES, idx: twIdx, setIdx: setTwIdx },
     threads:   { themes: TH_THEMES, idx: thIdx, setIdx: setThIdx },
     linkedin:  { themes: LI_THEMES, idx: liIdx, setIdx: setLiIdx },
-    warm:      { themes: WM_THEMES, idx: wmIdx, setIdx: setWmIdx },
     boldtypo:  { themes: BT_THEMES, idx: btIdx, setIdx: setBtIdx },
     gridbiz:   { themes: GB_THEMES, idx: gbIdx, setIdx: setGbIdx },
     attention: { themes: AG_THEMES, idx: agIdx, setIdx: setAgIdx },
-    darkmin:   { themes: DM_THEMES, idx: dmIdx, setIdx: setDmIdx },
-    split:     { themes: SE_THEMES, idx: seIdx, setIdx: setSeIdx },
     bleed:     { themes: FB_THEMES, idx: fbIdx, setIdx: setFbIdx },
     shape:     { themes: GS_THEMES, idx: gsIdx, setIdx: setGsIdx },
     clean:     { themes: UC_THEMES, idx: ucIdx, setIdx: setUcIdx },
     annot:     { themes: AN_THEMES, idx: anIdx, setIdx: setAnIdx },
-    editorial: { themes: HE_THEMES, idx: heIdx, setIdx: setHeIdx },
+    edito:     { themes: ED_THEMES, idx: edIdx, setIdx: setEdIdx },
+    bold:      { themes: BOLD_THEMES, idx: boldIdx, setIdx: setBoldIdx },
+    frame:     { themes: FR_THEMES, idx: frIdx, setIdx: setFrIdx },
+    quote:     { themes: QU_THEMES, idx: quIdx, setIdx: setQuIdx },
+    data:      { themes: DA_THEMES, idx: daIdx, setIdx: setDaIdx },
   };
   const { themes, idx: activeThemeIdx, setIdx: setActiveTheme } = themeMap[mode] || themeMap.twitter;
 
@@ -1370,17 +1377,18 @@ export function CarouselScreen({ content, onContentChange, onStartOver, onBackTo
             { id: 'twitter', label: '𝕏 Twitter' },
             { id: 'threads', label: '@ Threads' },
             { id: 'linkedin', label: 'Minimal' },
-            { id: 'warm', label: '✦ Warm' },
             { id: 'boldtypo', label: 'Bold Typo' },
             { id: 'gridbiz', label: 'Business' },
             { id: 'attention', label: 'Grabber' },
-            { id: 'darkmin', label: '✳ Dark' },
-            { id: 'split', label: 'Split' },
             { id: 'bleed', label: 'Overlay' },
             { id: 'shape', label: 'Shape' },
             { id: 'clean', label: 'Clean' },
             { id: 'annot', label: 'Annot' },
-            { id: 'editorial', label: 'Editorial' },
+            { id: 'edito', label: '✦ Edito' },
+            { id: 'bold', label: '⚡ Bold' },
+            { id: 'frame', label: '◎ Frame' },
+            { id: 'quote', label: '" Quote' },
+            { id: 'data', label: '📊 Data' },
           ] as const).map(s => (
             <button
               key={s.id}
@@ -1481,6 +1489,15 @@ export function CarouselScreen({ content, onContentChange, onStartOver, onBackTo
         {/* Cover image */}
         {current === 0 && (
           <>
+            <button
+              onClick={handleGenerateAICover}
+              disabled={coverGenerating}
+              className="w-full py-3 rounded-xl bg-gradient-to-r from-violet-500 to-pink-500 text-white font-bold text-sm flex items-center justify-center gap-2 hover:opacity-90 shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              {coverGenerating
+                ? <><Loader2 size={14} className="animate-spin" /> Gerando capa...</>
+                : <><Sparkles size={14} /> Gerar Capa com IA</>}
+            </button>
             <button
               onClick={() => coverImgInputRef.current?.click()}
               className="w-full py-3 rounded-xl bg-white border border-neutral-200 text-neutral-900 font-bold text-sm flex items-center justify-center gap-2 hover:bg-neutral-50 shadow-sm"

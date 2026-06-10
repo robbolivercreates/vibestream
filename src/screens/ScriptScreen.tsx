@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Copy, Check, FileText, LayoutGrid, ChevronLeft, ChevronRight, Pencil, RefreshCw, Sparkles } from 'lucide-react';
-import { Script, ScriptPart } from '../types';
+import { Script, ScriptPart, ScriptStyle, SCRIPT_STYLE_OPTIONS } from '../types';
 
 const MAX_REGENS = 3;
 
@@ -9,10 +9,15 @@ interface Props {
   key?: string;
   script: Script;
   onStartOver: () => void;
+  onBack?: () => void;
   onRegenerate?: () => void;
   onRequestCarousel?: () => void;
   onScriptChange?: (parts: ScriptPart[]) => void;
   regenCount?: number;
+  scriptStyle?: ScriptStyle;
+  onStyleChange?: (style: ScriptStyle) => void;
+  instructions?: string;
+  onInstructionsChange?: (value: string) => void;
 }
 
 const SECTION_CONFIG: Record<string, { label: string; color: string; bg: string; border: string; dot: string; darkBg: string }> = {
@@ -135,9 +140,14 @@ function DocumentMode({ parts, duration, onPartsChange }: { parts: ScriptPart[];
           return (
             <div key={index} className={`px-5 py-5 ${index < editedParts.length - 1 ? 'border-b border-neutral-100' : ''}`}>
               <div className="flex items-center justify-between mb-3">
-                <span className={`text-[9px] font-black uppercase tracking-widest px-2.5 py-1 rounded-sm ${cfg.color} ${cfg.bg}`}>
-                  {cfg.label}
-                </span>
+                <div className="flex items-center gap-2">
+                  <span className={`text-[9px] font-black uppercase tracking-widest px-2.5 py-1 rounded-sm ${cfg.color} ${cfg.bg}`}>
+                    {cfg.label}
+                  </span>
+                  {part.seconds ? (
+                    <span className="text-[9px] font-black uppercase tracking-widest px-2 py-1 rounded-sm text-neutral-400 bg-neutral-100">~{part.seconds}s</span>
+                  ) : null}
+                </div>
                 <button
                   onClick={() => setEditingIndex(isEditing ? null : index)}
                   className="text-neutral-400 hover:text-neutral-900 transition-colors p-1 rounded-full hover:bg-neutral-100"
@@ -212,7 +222,7 @@ function CardMode({ parts, duration }: { parts: ScriptPart[]; duration: number }
           className="bg-white rounded-3xl border border-neutral-200 shadow-xl overflow-hidden aspect-[4/5] flex flex-col"
         >
           <div className={`${cfg.darkBg} px-6 py-4 flex items-center justify-between`}>
-            <span className="text-white text-[11px] font-black uppercase tracking-widest">{cfg.label}</span>
+            <span className="text-white text-[11px] font-black uppercase tracking-widest">{cfg.label}{part.seconds ? ` · ~${part.seconds}s` : ''}</span>
             <span className="text-white/80 text-[11px] font-bold">{current + 1} / {total} · {duration}s</span>
           </div>
 
@@ -257,10 +267,11 @@ function CardMode({ parts, duration }: { parts: ScriptPart[]; duration: number }
 }
 
 // ─── ScriptScreen principal ───────────────────────────────────────────────────
-export function ScriptScreen({ script, onStartOver, onRegenerate, onRequestCarousel, onScriptChange, regenCount = 0 }: Props) {
+export function ScriptScreen({ script, onStartOver, onBack, onRegenerate, onRequestCarousel, onScriptChange, regenCount = 0, scriptStyle, onStyleChange, instructions = '', onInstructionsChange }: Props) {
   const [viewMode, setViewMode] = useState<'doc' | 'cards'>('doc');
   const attemptsLeft = MAX_REGENS - regenCount;
   const canRegen = attemptsLeft > 0 && !!onRegenerate;
+  const hasInstr = !!(instructions && instructions.trim());
 
   return (
     <motion.main
@@ -271,11 +282,11 @@ export function ScriptScreen({ script, onStartOver, onRegenerate, onRequestCarou
     >
       <div className="flex justify-between items-start mb-6">
         <button
-          onClick={onStartOver}
+          onClick={onBack ?? onStartOver}
           className="flex items-center gap-1.5 text-neutral-400 hover:text-neutral-900 text-sm font-bold transition-all bg-neutral-100 hover:bg-neutral-200 px-3 py-1.5 rounded-full"
         >
           <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="m15 18-6-6 6-6"/></svg>
-          Menu Principal
+          Voltar
         </button>
         <span className="inline-flex py-1 px-3 bg-gradient-to-tr from-[#f09433] via-[#dc2743] to-[#bc1888] rounded-full text-white font-black tracking-widest text-[9px] uppercase shadow-sm">
           Seu Roteiro Viral
@@ -329,20 +340,67 @@ export function ScriptScreen({ script, onStartOver, onRegenerate, onRequestCarou
 
       {/* Bottom Actions */}
       <div className="mt-12 space-y-3">
-        {/* Regenerate button */}
+        {/* Estilo + instrução livre */}
+        {(onStyleChange || onInstructionsChange) && (
+          <div className="bg-white border border-neutral-200 rounded-2xl p-4 shadow-sm space-y-3">
+            {onStyleChange && scriptStyle && (
+              <div>
+                <span className="text-[10px] font-black uppercase tracking-widest text-neutral-400 mb-2 block">Estilo do roteiro</span>
+                <div className="flex flex-wrap gap-2">
+                  {SCRIPT_STYLE_OPTIONS.map(opt => {
+                    const active = scriptStyle === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        onClick={() => onStyleChange(opt.id)}
+                        title={opt.desc}
+                        className={`px-3 py-1.5 rounded-full text-xs font-bold flex items-center gap-1.5 transition-all border ${
+                          active
+                            ? 'border-neutral-900 bg-neutral-900 text-white'
+                            : 'border-neutral-200 bg-white text-neutral-600 hover:border-neutral-400'
+                        }`}
+                      >
+                        <span>{opt.emoji}</span> {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+            {onInstructionsChange && (
+              <div>
+                <span className="text-[10px] font-black uppercase tracking-widest text-neutral-400 mb-2 block">Instrução pra IA (opcional)</span>
+                <textarea
+                  value={instructions}
+                  onChange={(e) => onInstructionsChange(e.target.value)}
+                  placeholder="Ex: foca no lançamento do meu curso X, deixa mais pessoal, encurta, usa uma analogia..."
+                  rows={2}
+                  className="w-full bg-neutral-50 border border-neutral-200 rounded-xl px-3 py-2.5 text-sm text-neutral-900 outline-none focus:border-neutral-400 focus:ring-4 focus:ring-neutral-500/10 transition-all resize-none"
+                />
+                <p className="text-[11px] text-neutral-400 font-medium mt-1.5">Troque o estilo ou escreva uma instrução e toque em "Gerar Novamente".</p>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Regenerate / Recreate button */}
         <button
           onClick={onRegenerate}
           disabled={!canRegen}
           className={`w-full py-4 rounded-xl font-bold text-sm flex items-center justify-center gap-2 transition-all active:scale-[0.99] border ${
-            canRegen
-              ? 'bg-white border-neutral-200 text-neutral-900 hover:bg-neutral-50 hover:border-neutral-300 shadow-sm hover:shadow-md'
-              : 'bg-neutral-100 border-neutral-200 text-neutral-400 cursor-not-allowed'
+            !canRegen
+              ? 'bg-neutral-100 border-neutral-200 text-neutral-400 cursor-not-allowed'
+              : hasInstr
+              ? 'bg-gradient-to-r from-violet-500 to-pink-500 border-transparent text-white shadow-sm hover:opacity-90'
+              : 'bg-white border-neutral-200 text-neutral-900 hover:bg-neutral-50 hover:border-neutral-300 shadow-sm hover:shadow-md'
           }`}
         >
-          <RefreshCw size={16} className={canRegen ? '' : 'opacity-40'} />
-          {canRegen
-            ? <>Gerar Novamente <span className="ml-1 text-[10px] font-extrabold uppercase tracking-widest px-2 py-0.5 rounded-full bg-neutral-100 text-neutral-500">{attemptsLeft} restante{attemptsLeft !== 1 ? 's' : ''}</span></>
-            : 'Limite de regenerações atingido'
+          {hasInstr && canRegen ? <Sparkles size={16} /> : <RefreshCw size={16} className={canRegen ? '' : 'opacity-40'} />}
+          {!canRegen
+            ? 'Limite de regenerações atingido'
+            : hasInstr
+            ? <>Recriar com a minha instrução <span className="ml-1 text-[10px] font-extrabold uppercase tracking-widest px-2 py-0.5 rounded-full bg-white/20">{attemptsLeft}</span></>
+            : <>Gerar Novamente <span className="ml-1 text-[10px] font-extrabold uppercase tracking-widest px-2 py-0.5 rounded-full bg-neutral-100 text-neutral-500">{attemptsLeft} restante{attemptsLeft !== 1 ? 's' : ''}</span></>
           }
         </button>
 
