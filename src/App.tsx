@@ -300,7 +300,7 @@ export default function App() {
   };
 
   const handleRegenerateScript = async () => {
-    if (!selectedHook || regenCount >= 3) return;
+    if (!selectedHook) return; // sem limite de regeneração por enquanto — re-adicionar "|| regenCount >= N" ao reativar
     setCurrentScreen('loading');
     try {
       const scriptParts = await generateScript(selectedHook.content, selectedDuration, hookParams ?? undefined, scriptStyle, scriptInstructions, sourceBrief);

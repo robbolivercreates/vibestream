@@ -3,7 +3,7 @@ import { motion, AnimatePresence } from 'motion/react';
 import { Copy, Check, FileText, LayoutGrid, ChevronLeft, ChevronRight, Pencil, RefreshCw, Sparkles } from 'lucide-react';
 import { Script, ScriptPart, ScriptStyle, SCRIPT_STYLE_OPTIONS } from '../types';
 
-const MAX_REGENS = 3;
+const MAX_REGENS = Infinity; // sem limite por enquanto — voltar pra 3 (ou outro) ao reativar o paywall
 
 interface Props {
   key?: string;
@@ -272,6 +272,7 @@ export function ScriptScreen({ script, onStartOver, onBack, onRegenerate, onRequ
   const attemptsLeft = MAX_REGENS - regenCount;
   const canRegen = attemptsLeft > 0 && !!onRegenerate;
   const hasInstr = !!(instructions && instructions.trim());
+  const showCount = isFinite(MAX_REGENS); // esconde o contador quando ilimitado
 
   return (
     <motion.main
@@ -399,8 +400,8 @@ export function ScriptScreen({ script, onStartOver, onBack, onRegenerate, onRequ
           {!canRegen
             ? 'Limite de regenerações atingido'
             : hasInstr
-            ? <>Recriar com a minha instrução <span className="ml-1 text-[10px] font-extrabold uppercase tracking-widest px-2 py-0.5 rounded-full bg-white/20">{attemptsLeft}</span></>
-            : <>Gerar Novamente <span className="ml-1 text-[10px] font-extrabold uppercase tracking-widest px-2 py-0.5 rounded-full bg-neutral-100 text-neutral-500">{attemptsLeft} restante{attemptsLeft !== 1 ? 's' : ''}</span></>
+            ? <>Recriar com a minha instrução{showCount && <span className="ml-1 text-[10px] font-extrabold uppercase tracking-widest px-2 py-0.5 rounded-full bg-white/20">{attemptsLeft}</span>}</>
+            : <>Gerar Novamente{showCount && <span className="ml-1 text-[10px] font-extrabold uppercase tracking-widest px-2 py-0.5 rounded-full bg-neutral-100 text-neutral-500">{attemptsLeft} restante{attemptsLeft !== 1 ? 's' : ''}</span>}</>
           }
         </button>
 

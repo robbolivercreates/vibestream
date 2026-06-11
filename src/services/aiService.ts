@@ -526,19 +526,53 @@ export async function generateScript(
 
   const blockTarget = Math.max(4, Math.round(duration / 8));
 
-  const instructionsBlock = instructions && instructions.trim()
-    ? (isEn
-        ? `\n\nEXTRA INSTRUCTION FROM THE USER (prioritize this above everything): "${instructions.trim()}"`
-        : `\n\nINSTRUÇÃO EXTRA DA PESSOA (priorize isto acima de tudo): "${instructions.trim()}"`)
+  const hasInstr = !!(instructions && instructions.trim());
+  const instr = hasInstr ? instructions!.trim() : '';
+
+  // Instrução vira diretriz mestra NO TOPO (vence gancho/estrutura/tamanho em caso de conflito)
+  const topInstrEn = hasInstr
+    ? `USER INSTRUCTION (MORE IMPORTANT THAN ANYTHING ELSE): "${instr}". If it conflicts with the hook, the structure, the length or the duration below, THE INSTRUCTION WINS — adapt, shorten or skip whatever is needed to obey it.\n\n`
+    : '';
+  const topInstrPt = hasInstr
+    ? `INSTRUÇÃO DA PESSOA (MAIS IMPORTANTE QUE TUDO): "${instr}". Se ela conflitar com o gancho, a estrutura, o tamanho ou a duração abaixo, A INSTRUÇÃO VENCE — adapte, encurte ou pule o que for preciso pra obedecê-la.\n\n`
     : '';
 
+  // Gancho: fixo por padrão; adaptável quando há instrução
+  const hookLineEn = hasInstr
+    ? `1. HOOK — Open with this hook: "${hookContent}" — BUT if the instruction asks for a different opening / not to explain / to shorten, adapt or replace it to obey the instruction.`
+    : `1. HOOK — Opening hook. Use EXACTLY this text: "${hookContent}"`;
+  const hookLinePt = hasInstr
+    ? `1. HOOK — Abra com este gancho: "${hookContent}" — MAS se a instrução pedir outro começo / não explicar / encurtar, adapte ou substitua o gancho pra obedecer.`
+    : `1. HOOK — Gancho de abertura. Use EXATAMENTE este texto: "${hookContent}"`;
+
+  // Duração/tamanho: exato por padrão; alvo flexível quando há instrução
+  const lengthRuleEn = hasInstr
+    ? `- LENGTH: target ~${duration}s (~${blockTarget} blocks), BUT the instruction can shorten/lengthen it — if it asks for shorter, make it shorter (fewer blocks), no filler.`
+    : `- SHORT BLOCKS: each block is ONE spoken beat, MAX ~10 seconds (~25-30 words). Split long sections (e.g. STORY) into several sequential blocks with the SAME section tag. Aim for about ${blockTarget} blocks total to fill ${duration}s.`;
+  const lengthRulePt = hasInstr
+    ? `- TAMANHO: mire em ~${duration}s (~${blockTarget} blocos), MAS a instrução pode encurtar/alongar — se ela pedir mais curto, faça mais curto (menos blocos), sem encher linguiça.`
+    : `- BLOCOS CURTOS: cada bloco é UMA fala, no MÁXIMO ~10 segundos (~20-25 palavras). Divida seções longas (ex: STORY) em vários blocos sequenciais com a MESMA marcação. Mire em cerca de ${blockTarget} blocos no total pra preencher ${duration}s.`;
+
+  // Sempre reforça blocos curtos quando o tamanho virou flexível
+  const shortBeatsEn = hasInstr ? `\n- Still keep each block SHORT: one spoken beat, max ~10s (~25-30 words).` : '';
+  const shortBeatsPt = hasInstr ? `\n- Mesmo assim, mantenha cada bloco CURTO: uma fala, máx ~10s (~20-25 palavras).` : '';
+
+  const durationLineEn = hasInstr ? `Create a short-form video script around ${duration} seconds.` : `Create a video script of EXACTLY ${duration} seconds.`;
+  const durationLinePt = hasInstr ? `Crie um roteiro de vídeo curto de aproximadamente ${duration} segundos.` : `Crie um roteiro de vídeo de EXATAMENTE ${duration} segundos.`;
+
+  const structHeadEn = hasInstr ? `STRUCTURE (default — the instruction may change the order, the content or skip parts, e.g. skip explaining if the audience already knows):` : `MANDATORY STRUCTURE in this order:`;
+  const structHeadPt = hasInstr ? `ESTRUTURA (padrão — a instrução pode mudar a ordem, o conteúdo ou pular partes, ex.: pular a explicação se a audiência já conhece):` : `ESTRUTURA OBRIGATÓRIA nessa ordem:`;
+
+  const tailReminderEn = hasInstr ? `\n- REMEMBER: the user instruction at the top wins any conflict above.` : '';
+  const tailReminderPt = hasInstr ? `\n- LEMBRE: a instrução da pessoa no topo vence qualquer conflito acima.` : '';
+
   const prompt = isEn
-    ? `Create a video script of EXACTLY ${duration} seconds. ${contextBlock} ${audienceBlock}
+    ? `${durationLineEn} ${contextBlock} ${audienceBlock}
 
-${voiceEn}
+${topInstrEn}${voiceEn}
 
-MANDATORY STRUCTURE in this order:
-1. HOOK — Opening hook. Use EXACTLY this text: "${hookContent}"
+${structHeadEn}
+${hookLineEn}
 ${bodyEn}
 
 RULES:
@@ -546,15 +580,15 @@ RULES:
 - ONE THREAD: every block is the SAME idea/story moving forward — open a thread in the HOOK and pay it off at the end. NEVER a list of disconnected facts/claims jumping between topics. Each block must follow naturally from the previous one.
 - NO FABRICATION & NO FEAR-BAIT: never invent facts, numbers, dangers, features or quotes. Use ONLY what's in the context/validated brief above. If you don't have a real fact, talk about the idea without stating specific data. No sensationalism or alarmist distortion — honest opinion is fine, made-up scary claims are NOT.
 - RADICALLY SIMPLE language: anyone, even a non-technical person, must get it instantly. No jargon, no fancy/pompous words, no corporate-speak. If a term is technical, explain it in plain words or swap it for an everyday one.
-- SHORT BLOCKS: each block is ONE spoken beat, MAX ~10 seconds (~25-30 words). Split long sections (e.g. STORY) into several sequential blocks with the SAME section tag. Aim for about ${blockTarget} blocks total to fill ${duration}s.
+${lengthRuleEn}${shortBeatsEn}
 - For each block, set "seconds" = estimated spoken duration (integer, max 10).
-- ALL output must be in ENGLISH.${instructionsBlock}`
-    : `Crie um roteiro de vídeo de EXATAMENTE ${duration} segundos. ${contextBlock} ${audienceBlock}
+- ALL output must be in ENGLISH.${tailReminderEn}`
+    : `${durationLinePt} ${contextBlock} ${audienceBlock}
 
-${voicePt}
+${topInstrPt}${voicePt}
 
-ESTRUTURA OBRIGATÓRIA nessa ordem:
-1. HOOK — Gancho de abertura. Use EXATAMENTE este texto: "${hookContent}"
+${structHeadPt}
+${hookLinePt}
 ${bodyPt}
 
 REGRAS:
@@ -562,8 +596,8 @@ REGRAS:
 - UM FIO SÓ: todo bloco é a MESMA ideia/história avançando — abra um fio no GANCHO e feche ele no final. NUNCA uma lista de fatos/afirmações soltas pulando de assunto. Cada bloco tem que decorrer naturalmente do anterior.
 - NADA DE INVENTAR NEM FEAR-BAIT: nunca invente fatos, números, perigos, funcionalidades ou citações. Use SÓ o que está no contexto/brief validado acima. Se não tiver um fato real, fale da ideia sem cravar dados específicos. Sem sensacionalismo ou distorção alarmista — opinião sincera pode, afirmação assustadora inventada NÃO.
 - Linguagem RADICALMENTE SIMPLES e acessível: qualquer pessoa, mesmo não-técnica, tem que entender de primeira. Sem jargão, sem palavra difícil ou empolada, sem tom corporativo. Se um termo for técnico, explique em palavras simples ou troque por uma do dia a dia.
-- BLOCOS CURTOS: cada bloco é UMA fala, no MÁXIMO ~10 segundos (~20-25 palavras). Divida seções longas (ex: STORY) em vários blocos sequenciais com a MESMA marcação. Mire em cerca de ${blockTarget} blocos no total pra preencher ${duration}s.
-- Em cada bloco, defina "seconds" = duração falada estimada (número inteiro, máx 10).${instructionsBlock}`;
+${lengthRulePt}${shortBeatsPt}
+- Em cada bloco, defina "seconds" = duração falada estimada (número inteiro, máx 10).${tailReminderPt}`;
 
   const sectionDesc = isEn
     ? "Part of the script: HOOK, STORY, DELIVER or CTA"
